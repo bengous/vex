@@ -145,7 +145,8 @@ export type ArtifactType =
   | "manifest"
   | "dom-snapshot"
   | "diff-report"
-  | "annotations";
+  | "annotations"
+  | "review";
 
 /**
  * Base artifact - all pipeline outputs inherit from this.
@@ -212,6 +213,18 @@ export type AnnotationsArtifact = {
   readonly metadata: {
     readonly toolCallCount: number;
     readonly issueCount: number;
+  };
+} & Artifact;
+
+/**
+ * Static review artifact containing the human-readable audit report.
+ */
+export type ReviewArtifact = {
+  readonly type: "review";
+  readonly metadata: {
+    readonly issueCount: number;
+    readonly dataPath: string;
+    readonly cropCount: number;
   };
 } & Artifact;
 

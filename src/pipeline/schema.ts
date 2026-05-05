@@ -75,6 +75,7 @@ const PersistedPipelineState = S.Struct({
           "dom-snapshot",
           "diff-report",
           "annotations",
+          "review",
         ),
       }),
       S.Struct({

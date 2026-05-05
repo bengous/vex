@@ -127,6 +127,16 @@ function renderNode(): PipelineNode {
   };
 }
 
+function reviewNode(): PipelineNode {
+  return {
+    id: "review",
+    operation: "review",
+    config: {},
+    inputs: ["image", "result", "annotatedImage"],
+    outputs: ["review"],
+  };
+}
+
 function screenshotCaptureNode(
   url: string,
   viewport: ViewportConfig,
@@ -247,7 +257,7 @@ export function fullAnnotation(
     name: "full-annotation",
     description: "Capture, analyze, and render annotated screenshot",
     inputs: ["url", "viewport", "provider"],
-    outputs: ["annotated-image"],
+    outputs: ["annotated-image", "review"],
     nodes: [
       ...analysisBaseNodes(
         url,
@@ -262,12 +272,16 @@ export function fullAnnotation(
       ),
       annotateNode(provider),
       renderNode(),
+      reviewNode(),
     ],
     edges: [
       ...analysisBaseEdges(safariFrame),
       edge("analyze", "annotate", "result"),
       edge("grid", "render", "image"),
       edge("annotate", "render", "toolCalls"),
+      edge("capture", "review", "image"),
+      edge("analyze", "review", "result"),
+      edge("render", "review", "image", "annotatedImage"),
     ],
   };
 }

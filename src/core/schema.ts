@@ -140,6 +140,7 @@ export const ArtifactType = S.Literal(
   "dom-snapshot",
   "diff-report",
   "annotations",
+  "review",
 );
 export type ArtifactType = typeof ArtifactType.Type;
 

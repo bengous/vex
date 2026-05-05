@@ -30,6 +30,7 @@ import { overlayFoldsOperation } from "./operations/overlay-folds.js";
 import { overlayGridOperation } from "./operations/overlay-grid.js";
 import { overlaySafariFrameOperation } from "./operations/overlay-safari-frame.js";
 import { renderOperation } from "./operations/render.js";
+import { reviewOperation } from "./operations/review.js";
 import {
   createSessionDir,
   getReadyNodes,
@@ -92,6 +93,7 @@ const OPERATIONS: Record<string, RuntimeOperation> = {
   analyze: toRuntimeOperation(analyzeOperation),
   annotate: toRuntimeOperation(annotateOperation),
   render: toRuntimeOperation(renderOperation),
+  review: toRuntimeOperation(reviewOperation),
   diff: toRuntimeOperation(diffOperation),
 };
 

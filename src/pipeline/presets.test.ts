@@ -65,7 +65,7 @@ describe("fullAnnotation preset", () => {
     const pipeline = fullAnnotation("https://example.com", viewport, "codex-cli", "gpt-5.4", "low");
 
     expect(pipeline.name).toBe("full-annotation");
-    expect(pipeline.outputs).toEqual(["annotated-image"]);
+    expect(pipeline.outputs).toEqual(["annotated-image", "review"]);
     expect(nodeIds(pipeline)).toEqual([
       "capture",
       "folds",
@@ -73,6 +73,7 @@ describe("fullAnnotation preset", () => {
       "analyze",
       "annotate",
       "render",
+      "review",
     ]);
     expect(nodeOutputs(pipeline)).toEqual([
       ["image", "domSnapshot"],
@@ -81,6 +82,7 @@ describe("fullAnnotation preset", () => {
       ["analysis", "result"],
       ["annotations", "toolCalls"],
       ["image"],
+      ["review"],
     ]);
     expect(edgeRefs(pipeline)).toEqual([
       "capture->folds:image",
@@ -89,6 +91,9 @@ describe("fullAnnotation preset", () => {
       "analyze->annotate:result",
       "grid->render:image",
       "annotate->render:toolCalls",
+      "capture->review:image",
+      "analyze->review:result",
+      "render->review:image:annotatedImage",
     ]);
     expect(captureConfig(pipeline).withDOM).toBe(true);
   });
