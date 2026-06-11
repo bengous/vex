@@ -1,13 +1,61 @@
 /**
- * Tests for loadCodexProfile - profile loading from built-in and user-defined sources.
+ * Tests for config loading - project root resolution and profile loading.
  */
 
 import type { CodexProfile } from "../providers/codex-cli/schema.js";
 import type { VexConfig } from "./schema.js";
-import { describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { Effect, Exit } from "effect";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { BUILTIN_PROFILES } from "../providers/codex-cli/schema.js";
-import { loadCodexProfile } from "./loader.js";
+import { runEffect } from "../testing/effect-helpers.js";
+import { findProjectRoot, loadCodexProfile } from "./loader.js";
+
+// ═══════════════════════════════════════════════════════════════════════════
+// findProjectRoot
+// ═══════════════════════════════════════════════════════════════════════════
+
+describe("findProjectRoot", () => {
+  let projectDir: string;
+  let nestedDir: string;
+  let markerlessDir: string;
+
+  beforeAll(() => {
+    projectDir = mkdtempSync(join(tmpdir(), "loader-root-"));
+    writeFileSync(join(projectDir, "package.json"), "{}");
+    nestedDir = join(projectDir, "src", "deeply", "nested");
+    mkdirSync(nestedDir, { recursive: true });
+
+    markerlessDir = mkdtempSync(join(tmpdir(), "loader-no-marker-"));
+  });
+
+  afterAll(async () => {
+    await rm(projectDir, { recursive: true });
+    await rm(markerlessDir, { recursive: true });
+  });
+
+  it("finds package.json in the start directory itself", async () => {
+    const result = await runEffect(findProjectRoot(projectDir));
+
+    expect(result).toBe(projectDir);
+  });
+
+  it("walks up the directory tree to find package.json several levels above", async () => {
+    const result = await runEffect(findProjectRoot(nestedDir));
+
+    expect(result).toBe(projectDir);
+  });
+
+  it("falls back to the start directory when no marker exists anywhere", async () => {
+    // tmpdir ancestors (/tmp, /) have no package.json on this system
+    const result = await runEffect(findProjectRoot(markerlessDir));
+
+    expect(result).toBe(markerlessDir);
+  });
+});
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Test Helpers

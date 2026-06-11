@@ -39,9 +39,8 @@ export function findProjectRoot(
   return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     let current = resolve(startDir);
-    const root = dirname(current);
 
-    while (current !== root) {
+    while (true) {
       // Treat any error (permission denied, I/O error, etc.) as "not found" - continue searching upward
       const found = yield* fs
         .exists(join(current, "package.json"))
@@ -49,10 +48,13 @@ export function findProjectRoot(
       if (found) {
         return current;
       }
-      current = dirname(current);
+      const parent = dirname(current);
+      // dirname() returns its input at the filesystem root - stop after checking it
+      if (parent === current) {
+        return startDir;
+      }
+      current = parent;
     }
-
-    return startDir;
   });
 }
 
