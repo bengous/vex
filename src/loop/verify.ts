@@ -112,15 +112,14 @@ function determineVerdict(metrics: VerificationMetrics): VerificationVerdict {
 }
 
 /**
- * Verify changes between baseline and current pipeline states.
+ * Compare two issue sets using fingerprint matching.
+ * Pure core of verification — the loop engine compares captured issue sets
+ * directly, without going through PipelineState.
  */
-export function verifyChanges(
-  baseline: PipelineState,
-  current: PipelineState,
-): Effect.Effect<VerificationResult, LoopError> {
-  const baselineIssues = baseline.issues;
-  const currentIssues = current.issues;
-
+export function compareIssueSets(
+  baselineIssues: readonly Issue[],
+  currentIssues: readonly Issue[],
+): VerificationResult {
   const resolved: Issue[] = [];
   const introduced: Issue[] = [];
   const unchanged: Issue[] = [];
@@ -144,13 +143,23 @@ export function verifyChanges(
   const metrics = calculateMetrics(baselineIssues, currentIssues, resolved, introduced, unchanged);
   const verdict = determineVerdict(metrics);
 
-  return Effect.succeed({
+  return {
     resolved,
     introduced,
     unchanged,
     verdict,
     metrics,
-  });
+  };
+}
+
+/**
+ * Verify changes between baseline and current pipeline states.
+ */
+export function verifyChanges(
+  baseline: PipelineState,
+  current: PipelineState,
+): Effect.Effect<VerificationResult, LoopError> {
+  return Effect.succeed(compareIssueSets(baseline.issues, current.issues));
 }
 
 /**

@@ -6,13 +6,14 @@
  * Migrated to @effect/cli with Effect Schema validation.
  */
 
-import type { PipelineState } from "../../pipeline/types.js";
+import type { Issue } from "../../core/types.js";
 import { Args, Command } from "@effect/cli";
 import { Effect, Option, Schema as S } from "effect";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decodeJson, encodeJson } from "../../core/json.js";
-import { verifyChanges } from "../../loop/verify.js";
+import { IssueArray } from "../../core/schema.js";
+import { compareIssueSets } from "../../loop/verify.js";
 import { decodePipelineState } from "../../pipeline/schema.js";
 import { baselineOption, currentOption, jsonOption } from "../options.js";
 
@@ -29,7 +30,7 @@ const sessionArg = Args.directory({ name: "session" });
 // Helper Functions
 // ═══════════════════════════════════════════════════════════════════════════
 
-function loadIterationState(sessionDir: string, iteration: number | "latest"): PipelineState {
+function loadIterationIssues(sessionDir: string, iteration: number | "latest"): readonly Issue[] {
   const statePath = join(sessionDir, "state.json");
   if (!existsSync(statePath)) {
     throw new Error(`Session state not found: ${statePath}`);
@@ -42,15 +43,22 @@ function loadIterationState(sessionDir: string, iteration: number | "latest"): P
     const iterationHistory = stateObject["iterationHistory"];
     const idx = iteration === "latest" ? iterationHistory.length - 1 : iteration;
     const iterState = asRecord(iterationHistory[idx]);
-    const pipelineState = iterState["pipelineState"];
-    if (pipelineState === undefined) {
-      throw new Error(`Iteration ${iteration} not found`);
+
+    if (Array.isArray(iterState["issuesFound"])) {
+      return S.decodeUnknownSync(IssueArray)(iterState["issuesFound"]);
     }
-    return decodePipelineState(pipelineState);
+
+    // Legacy loop sessions embedded the full pipeline state per iteration
+    const pipelineState = iterState["pipelineState"];
+    if (pipelineState !== undefined) {
+      return decodePipelineState(pipelineState).issues;
+    }
+
+    throw new Error(`Iteration ${iteration} not found`);
   }
 
-  // Otherwise use the main state
-  return decodePipelineState(state);
+  // Otherwise use the main (scan) state
+  return decodePipelineState(state).issues;
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -74,7 +82,7 @@ export const verifyCommand = Command.make(
     json: jsonOption,
   },
   (args) =>
-    Effect.gen(function* () {
+    Effect.sync(() => {
       const sessionDir = args.session;
 
       if (!existsSync(sessionDir)) {
@@ -92,10 +100,10 @@ export const verifyCommand = Command.make(
       console.log(`Baseline: iteration ${baselineIteration}`);
       console.log(`Current: iteration ${currentIteration}`);
 
-      const baseline = loadIterationState(sessionDir, baselineIteration);
-      const current = loadIterationState(sessionDir, currentIteration);
+      const baseline = loadIterationIssues(sessionDir, baselineIteration);
+      const current = loadIterationIssues(sessionDir, currentIteration);
 
-      const result = yield* verifyChanges(baseline, current);
+      const result = compareIssueSets(baseline, current);
 
       if (args.json) {
         console.log(encodeJson(result));

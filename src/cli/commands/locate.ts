@@ -172,9 +172,12 @@ export function loadLocateSessionContext(sessionDir: string): LocateSessionConte
       ? stateObj["iterationHistory"]
       : [];
     const latestIteration = asObject(iterations.at(-1));
+    // Legacy loop sessions embedded the full pipeline state per iteration
     const latestPipelineState = asObject(latestIteration?.["pipelineState"]);
 
-    if (typeof latestPipelineState?.["sessionDir"] === "string") {
+    if (typeof latestIteration?.["captureDir"] === "string") {
+      domSessionDir = latestIteration["captureDir"];
+    } else if (typeof latestPipelineState?.["sessionDir"] === "string") {
       domSessionDir = latestPipelineState["sessionDir"];
     }
 

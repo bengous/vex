@@ -247,27 +247,36 @@ export {
   metricsFromState,
   summarizeMetrics,
 } from "./loop/metrics.js";
-export type { LocateResult, LoopCallbacks, LoopCaptureResult } from "./loop/orchestrator.js";
-export { LoopOrchestrator, runLoop } from "./loop/orchestrator.js";
+export { runLoop } from "./loop/run.js";
+export { decideNextStep, type IterationOutcome, type NextStep } from "./loop/termination.js";
 export type {
   AppliedFix,
   AutoFixThreshold,
+  CaptureOutcome,
+  CaptureSpec,
+  FixRequest,
   GateAction,
   GateConfig,
   GateDecision,
   HumanResponse,
   IterationMetrics,
   IterationState,
+  Located,
+  LocateRequest,
+  LoopClock,
+  LoopEvent,
   LoopMetrics,
   LoopOptions,
+  LoopPorts,
   LoopResult,
   LoopStatus,
+  ReviewRequest,
   VerificationMetrics,
   VerificationResult,
   VerificationVerdict,
 } from "./loop/types.js";
 export { DEFAULT_GATE_CONFIG, DEFAULT_LOOP_OPTIONS, LoopError } from "./loop/types.js";
-export { isImproved, isResolved, verifyChanges } from "./loop/verify.js";
+export { compareIssueSets, isImproved, isResolved, verifyChanges } from "./loop/verify.js";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // VLM providers

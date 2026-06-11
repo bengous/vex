@@ -8,7 +8,7 @@
 import type { ValidRunSpec } from "../cli/audit/plan.js";
 import type { AuditManifest } from "../cli/scan-layout.js";
 import type { CodeLocation, Issue, ViewportConfig } from "../core/types.js";
-import type { LoopOptions } from "../loop/types.js";
+import type { CaptureOutcome, LoopOptions } from "../loop/types.js";
 import type { PipelineDefinition, PipelineState } from "../pipeline/types.js";
 
 export function createIssue(overrides: Partial<Issue> = {}): Issue {
@@ -73,8 +73,18 @@ export function createLoopOptions(overrides: Partial<LoopOptions> = {}): LoopOpt
     viewports: [DEFAULT_VIEWPORT],
     provider: "test",
     projectRoot: "/tmp/test",
+    outputDir: "/tmp/test-loop-output",
     interactive: false,
     autoFixThreshold: "high",
+    ...overrides,
+  };
+}
+
+export function createCaptureOutcome(overrides: Partial<CaptureOutcome> = {}): CaptureOutcome {
+  return {
+    issues: [],
+    dom: undefined,
+    captureDir: "/tmp/test-session/capture",
     ...overrides,
   };
 }

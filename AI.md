@@ -96,11 +96,14 @@ src/
 │   └── types.ts    # LocatorStrategy, CodeLocation, confidence
 │
 ├── loop/           # Layer 3: Feedback orchestration
-│   ├── orchestrator.ts  # capture→analyze→locate→fix→verify cycle
+│   ├── run.ts      # runLoop entry point: wires default port adapters
+│   ├── engine.ts   # capture→locate→fix→verify cycle over LoopPorts (no I/O)
+│   ├── termination.ts # Pure stop/continue policy (decideNextStep)
+│   ├── adapters/   # Default ports: pipeline-capture, dom-tracer-locate, fs-persist, console-reporter
 │   ├── gates.ts    # Human-in-the-loop decision matrix
-│   ├── verify.ts   # Regression detection
+│   ├── verify.ts   # Regression detection (compareIssueSets)
 │   ├── metrics.ts  # Iteration tracking
-│   └── types.ts    # Loop contracts and callback interfaces
+│   └── types.ts    # Loop contracts: LoopPorts, LoopEvent, CaptureOutcome
 │
 ├── providers/      # VLM backends (directory-per-provider)
 │   ├── codex-cli/  # environment.ts (temp CODEX_HOME), schema.ts (profiles), toml.ts

@@ -3,10 +3,15 @@
  *
  * Orchestrates iterative improvement cycles:
  * capture → analyze → locate → fix → verify → repeat
+ *
+ * The loop boundary is the `LoopPorts` contract: `runLoop` (loop/run.ts)
+ * wires default adapters for every port, and callers override any subset.
  */
 
-import type { CodeLocation, Issue, ViewportConfig } from "../core/types.js";
-import type { PipelineState } from "../pipeline/types.js";
+import type { FullPageScrollFixOptions, PlaceholderMediaOptions } from "../core/capture.js";
+import type { CodeLocation, DOMSnapshot, Issue, ViewportConfig } from "../core/types.js";
+import type { FileSystem } from "@effect/platform";
+import type { Effect } from "effect";
 import { Data } from "effect";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -21,7 +26,7 @@ import { Data } from "effect";
  * - Works with Effect.catchTag()
  */
 export class LoopError extends Data.TaggedError("LoopError")<{
-  readonly phase: "capture" | "analyze" | "locate" | "fix" | "verify";
+  readonly phase: "capture" | "analyze" | "locate" | "fix" | "review" | "verify" | "persist";
   readonly detail: string;
   readonly cause?: unknown;
 }> {
@@ -64,14 +69,23 @@ export type LoopOptions = {
   /** Model override */
   readonly model?: string;
 
-  /** Session directory (auto-generated if not provided) */
-  readonly sessionDir?: string;
+  /** Base directory for loop sessions (a `loop-<id>` session dir is created inside) */
+  readonly outputDir: string;
 
   /** Project root for code search (required - no default) */
   readonly projectRoot: string;
 
   /** Run without applying any code changes */
   readonly dryRun?: boolean;
+
+  /** Gate decision-matrix overrides (defaults derive from autoFixThreshold) */
+  readonly gates?: Partial<GateConfig>;
+
+  /** Replace media with placeholders during capture */
+  readonly placeholderMedia?: PlaceholderMediaOptions;
+
+  /** Fix full-page captures for apps scrolling inside an internal container */
+  readonly fullPageScrollFix?: FullPageScrollFixOptions;
 };
 
 /** Default loop options */
@@ -79,6 +93,7 @@ export const DEFAULT_LOOP_OPTIONS: Partial<LoopOptions> = {
   maxIterations: 5,
   interactive: true,
   autoFixThreshold: "high",
+  dryRun: false,
 };
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -180,6 +195,105 @@ export const DEFAULT_GATE_CONFIG: GateConfig = {
 };
 
 // ═══════════════════════════════════════════════════════════════════════════
+// Loop Ports (the boundary contract)
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * Clock abstraction for deterministic timestamps in tests.
+ * Structurally compatible with the audit ports Clock.
+ */
+export type LoopClock = {
+  readonly now: () => string;
+};
+
+/**
+ * Input to the capture port for one iteration.
+ */
+export type CaptureSpec = {
+  readonly url: string;
+  readonly viewport: ViewportConfig;
+  readonly iteration: number;
+};
+
+/**
+ * Result of a capture+analyze cycle.
+ *
+ * The DOM contract is explicit: `dom: undefined` declares degraded locate
+ * capability and triggers a DomSnapshotUnavailable event — there is no
+ * artifact scanning in the engine.
+ */
+export type CaptureOutcome = {
+  readonly issues: readonly Issue[];
+  readonly dom: DOMSnapshot | undefined;
+  readonly captureDir: string;
+};
+
+/**
+ * Input to the locate port.
+ */
+export type LocateRequest = {
+  readonly issues: readonly Issue[];
+  readonly dom: DOMSnapshot | undefined;
+  readonly projectRoot: string;
+};
+
+/**
+ * An issue paired with its candidate code locations.
+ */
+export type Located = {
+  readonly issue: Issue;
+  readonly locations: readonly CodeLocation[];
+};
+
+/**
+ * Input to the fix port (only called when dryRun is false).
+ */
+export type FixRequest = {
+  readonly issue: Issue;
+  readonly location: CodeLocation;
+  readonly decision: GateDecision;
+};
+
+/**
+ * Input to the review port (only called when interactive is true).
+ */
+export type ReviewRequest = {
+  readonly issue: Issue;
+  readonly locations: readonly CodeLocation[];
+  readonly decision: GateDecision;
+};
+
+/**
+ * Observability events emitted by the engine (sync, fire-and-forget).
+ */
+export type LoopEvent =
+  | { readonly _tag: "LoopStarted"; readonly sessionDir: string; readonly options: LoopOptions }
+  | { readonly _tag: "IterationCompleted"; readonly iteration: IterationState }
+  | { readonly _tag: "HumanReviewSkipped"; readonly decisions: readonly GateDecision[] }
+  | { readonly _tag: "RegressionDetected"; readonly verification: VerificationResult }
+  | { readonly _tag: "DomSnapshotUnavailable"; readonly iteration: number }
+  | { readonly _tag: "LoopCompleted"; readonly result: LoopResult };
+
+/**
+ * The loop ↔ pipeline ↔ locator boundary.
+ *
+ * `runLoop` provides default adapters for every port; tests and embedders
+ * override any subset. Per-invocation resources are passed directly
+ * (no Effect Layer) per the project's scoped-resource convention.
+ */
+export type LoopPorts = {
+  readonly capture: (
+    spec: CaptureSpec,
+  ) => Effect.Effect<CaptureOutcome, LoopError, FileSystem.FileSystem>;
+  readonly locate: (req: LocateRequest) => Effect.Effect<readonly Located[], LoopError>;
+  readonly fix: (req: FixRequest) => Effect.Effect<AppliedFix, LoopError>;
+  readonly review: (req: ReviewRequest) => Effect.Effect<HumanResponse, LoopError>;
+  readonly persist: (result: LoopResult) => Effect.Effect<void, LoopError, FileSystem.FileSystem>;
+  readonly onEvent: (event: LoopEvent) => void;
+  readonly clock: LoopClock;
+};
+
+// ═══════════════════════════════════════════════════════════════════════════
 // Loop State & Results
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -190,7 +304,8 @@ export type IterationState = {
   readonly number: number;
   readonly startedAt: string;
   readonly completedAt?: string;
-  readonly pipelineState: PipelineState;
+  /** Directory holding this iteration's capture/analysis artifacts */
+  readonly captureDir: string;
   readonly issuesFound: readonly Issue[];
   readonly fixesApplied: readonly AppliedFix[];
   /** Human-review decisions left unprocessed because the loop is non-interactive */
