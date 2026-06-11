@@ -299,73 +299,16 @@ RUN_E2E=1 bun test src/e2e/
 
 ## Testing Patterns
 
-**Type narrowing with node:assert:** Use `node:assert` for type narrowing instead of non-null assertions (`!`) or `as` casts. Bun fully supports Node's standard library, so mixing `bun:test` with `node:assert` is idiomatic:
+Canonical helpers live in `src/testing/` (`effect-helpers.ts`, `factories.ts`, `mocks/`); copy the concrete shape from a nearby `*.test.ts`.
 
-```typescript
-import { expect, test } from 'bun:test';
-import assert from 'node:assert';
-
-let captured: string | undefined;
-// ... effect that sets captured ...
-assert(captured); // narrows to string, throws if undefined
-expect(existsSync(captured)).toBe(false); // no cast needed
-```
-
-**Test helpers with ManagedRuntime:** Use `ManagedRuntime.make(BunContext.layer)` for test helpers instead of `any` type parameters. See `src/testing/effect-helpers.ts` - provides type safety and runtime reuse across tests.
-
-**Fixture factories with spread overrides:**
-
-```typescript
-function createIssue(overrides: Partial<Issue> = {}): Issue {
-  return { id: 1, description: 'Test', severity: 'medium', ...overrides };
-}
-// Usage: createIssue({ severity: 'high' })
-```
-
-**Mock callback factories:**
-
-```typescript
-const createMockCallbacks = (): LoopCallbacks => ({
-  onIterationStart: mock(() => Effect.void),
-  onIterationComplete: mock(() => Effect.void),
-});
-```
-
-**Parameterized tests with test.each:**
-
-```typescript
-type MatrixCase = [Confidence, Severity, boolean, GateAction];
-const cases: MatrixCase[] = [['high', 'low', true, 'auto-fix'], ...];
-test.each(cases)('conf=%s, sev=%s → %s', (conf, sev, single, expected) => { ... });
-```
-
-**Effect error path testing:**
-
-```typescript
-const exit = await runEffectExit(program);
-const error = expectOperationFailure(exit, 'operationName');
-expect(error.detail).toContain('expected message');
-```
-
-**Mock provider cleanup:** Call `unregisterProvider(name)` in `afterAll` to prevent registry pollution. See `analyze.test.ts` for pattern.
-
-**Temp fixtures for grep integration tests:** Use `mkdtempSync` for unique directories - guarantees uniqueness via OS-level random suffix, avoiding `Date.now()` collision risk in parallel tests.
-
-```typescript
-const tempDir = mkdtempSync(join(tmpdir(), 'test-'));
-writeFileSync(join(tempDir, 'test.liquid'), '<div class="hero">');
-// Cleanup in afterEach or afterAll
-```
-
-**Section separators for readability:**
-
-```typescript
-// ═══════════════════════════════════════════════════════════════════════════
-// Test Fixtures
-// ═══════════════════════════════════════════════════════════════════════════
-```
-
-**Export pure functions for unit testing:** When a module has complex internal logic, export helpers for direct testing (see `dom-tracer.ts`).
+- **Type narrowing:** `node:assert` (`assert(x)`) over `!` / `as` casts — mixing `bun:test` with `node:assert` is idiomatic in Bun.
+- **Effect test runtime:** `ManagedRuntime.make(BunContext.layer)`, not `any` type params — see `src/testing/effect-helpers.ts`.
+- **Fixture factories:** `createX(overrides: Partial<X> = {})` with spread defaults — see `src/testing/factories.ts`.
+- **Mock callbacks/providers:** `mock(() => Effect.void)` factories; call `unregisterProvider(name)` in `afterAll` to avoid registry pollution (see `analyze.test.ts`).
+- **Parameterized tests:** typed-tuple cases with `test.each`.
+- **Effect error paths:** `runEffectExit` + `expectOperationFailure(exit, op)`, assert on `.detail`.
+- **Temp fixtures:** `mkdtempSync` for unique dirs (OS-random suffix avoids `Date.now()` collisions); clean up in `afterEach`/`afterAll`.
+- **Export pure functions** for direct unit testing when internal logic is complex (see `dom-tracer.ts`).
 
 ## Learning Resources
 
