@@ -277,6 +277,43 @@ Let me know if you have questions.`;
     expect(result[0]?.description).toBe("Button too small");
   });
 
+  test("extracts issues despite prose braces before and after the JSON", async () => {
+    // Regression: the previous greedy regex matched from the first '{' to the
+    // last '}' of the whole response, corrupting extraction and silently
+    // dropping real issues.
+    const response = `The layout uses {display: flex} on the header.
+
+{"issues": [{"id": 1, "description": "Overlap", "severity": "high", "region": "A1"}]}
+
+Note: consider {gap} instead of margins.`;
+
+    const result = await Effect.runPromise(parseIssuesFromResponse(response));
+
+    expect(result).toHaveLength(1);
+    expect(result[0]?.description).toBe("Overlap");
+  });
+
+  test("handles braces inside issue description strings", async () => {
+    const response = JSON.stringify({
+      issues: [createIssue({ id: 1, description: "Replace {margin} with {gap}" })],
+    });
+
+    const result = await Effect.runPromise(parseIssuesFromResponse(response));
+
+    expect(result).toHaveLength(1);
+    expect(result[0]?.description).toBe("Replace {margin} with {gap}");
+  });
+
+  test("finds issues payload nested inside a wrapper object", async () => {
+    const response = JSON.stringify({
+      analysis: { issues: [createIssue({ id: 1 })] },
+    });
+
+    const result = await Effect.runPromise(parseIssuesFromResponse(response));
+
+    expect(result).toHaveLength(1);
+  });
+
   test("returns empty array when no JSON found", async () => {
     const response = "I looked at the image but found no issues.";
 
@@ -424,6 +461,14 @@ describe("parseIssuesStrict", () => {
     const result = await Effect.runPromise(parseIssuesStrict(response));
 
     expect(result).toEqual([]);
+  });
+
+  test("succeeds despite prose braces surrounding the JSON payload", async () => {
+    const response = `Header uses {flex}. {"issues": [${JSON.stringify(createIssue({ id: 1 }))}]} Done {note}.`;
+
+    const result = await Effect.runPromise(parseIssuesStrict(response));
+
+    expect(result).toHaveLength(1);
   });
 
   test("fails with ValidationRetryNeeded when no JSON found", async () => {

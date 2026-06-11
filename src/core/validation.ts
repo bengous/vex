@@ -115,54 +115,18 @@ export function validateIssuesWithPartialRecovery(
 export function parseIssuesStrict(
   response: string,
 ): Effect.Effect<S.Issue[], ValidationRetryNeeded> {
-  // Extract JSON from response
-  const jsonMatch = response.match(/\{[\s\S]*"issues"[\s\S]*\}/);
-  if (jsonMatch === null) {
+  const extraction = extractIssuesObject(response);
+  if (!extraction.found) {
     return Effect.fail(
       new ValidationRetryNeeded({
-        reason: "no_json",
-        details: 'No JSON object with "issues" field found in response',
+        reason: extraction.reason,
+        details: extraction.details,
         partialIssues: [],
       }),
     );
   }
 
-  // Parse JSON
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(jsonMatch[0]);
-  } catch (e) {
-    return Effect.fail(
-      new ValidationRetryNeeded({
-        reason: "json_parse_error",
-        details: e instanceof Error ? e.message : String(e),
-        partialIssues: [],
-      }),
-    );
-  }
-
-  // Extract issues array from parsed object
-  const parsedObject = asJsonObject(parsed);
-  if (parsedObject === undefined) {
-    return Effect.fail(
-      new ValidationRetryNeeded({
-        reason: "json_parse_error",
-        details: "Parsed JSON is not an object",
-        partialIssues: [],
-      }),
-    );
-  }
-
-  const issues = parsedObject["issues"];
-  if (issues === undefined) {
-    return Effect.fail(
-      new ValidationRetryNeeded({
-        reason: "no_json",
-        details: 'JSON object missing "issues" field',
-        partialIssues: [],
-      }),
-    );
-  }
+  const issues = extraction.object["issues"];
 
   // Validate strictly - fail if array validation fails or any individual issue is invalid
   if (!Array.isArray(issues)) {
@@ -210,37 +174,18 @@ export function parseIssuesFromResponse(
   response: string,
   logger?: { warn: (msg: string) => void },
 ): Effect.Effect<S.Issue[]> {
-  // Extract JSON from response
-  const jsonMatch = response.match(/\{[\s\S]*"issues"[\s\S]*\}/);
-  if (jsonMatch === null) {
-    logger?.warn('No JSON with "issues" found in response');
-    return Effect.succeed([]);
-  }
-
-  // Parse JSON
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(jsonMatch[0]);
-  } catch (e) {
-    logger?.warn(`JSON parse error: ${e instanceof Error ? e.message : String(e)}`);
-    return Effect.succeed([]);
-  }
-
-  // Extract issues array from parsed object
-  const parsedObject = asJsonObject(parsed);
-  if (parsedObject === undefined) {
-    logger?.warn("Parsed JSON is not an object");
-    return Effect.succeed([]);
-  }
-
-  const issues = parsedObject["issues"];
-  if (issues === undefined) {
-    logger?.warn('No "issues" field in parsed JSON');
+  const extraction = extractIssuesObject(response);
+  if (!extraction.found) {
+    if (extraction.reason === "json_parse_error") {
+      logger?.warn(`JSON parse error: ${extraction.details}`);
+    } else {
+      logger?.warn('No JSON with "issues" found in response');
+    }
     return Effect.succeed([]);
   }
 
   // Validate with partial recovery
-  return validateIssuesWithPartialRecovery(issues, logger);
+  return validateIssuesWithPartialRecovery(extraction.object["issues"], logger);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -294,4 +239,92 @@ Return ONLY the JSON object, no markdown code blocks or additional text.`;
 function formatParseError(error: ParseResult.ParseError): string {
   // Use Effect's built-in tree formatter for detailed error messages
   return ParseResult.TreeFormatter.formatErrorSync(error);
+}
+
+type IssuesExtraction =
+  | { readonly found: true; readonly object: Record<string, unknown> }
+  | {
+      readonly found: false;
+      readonly reason: "no_json" | "json_parse_error";
+      readonly details: string;
+    };
+
+/**
+ * Find the end index of the balanced `{...}` object starting at `start`,
+ * tracking string literals so braces inside JSON strings don't count.
+ * Returns -1 if the object never closes.
+ */
+function findBalancedEnd(text: string, start: number): number {
+  let depth = 0;
+  let inString = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (ch === "\\") {
+        i++;
+      } else if (ch === '"') {
+        inString = false;
+      }
+    } else if (ch === '"') {
+      inString = true;
+    } else if (ch === "{") {
+      depth++;
+    } else if (ch === "}") {
+      depth--;
+      if (depth === 0) {
+        return i;
+      }
+    }
+  }
+  return -1;
+}
+
+/**
+ * Extract the first parseable JSON object with an "issues" field from a raw
+ * LLM response. Scans balanced `{...}` spans instead of a greedy regex, so
+ * prose braces around the payload and markdown code fences are handled.
+ * Spans that parse but lack "issues" are scanned inside (nested payloads).
+ */
+function extractIssuesObject(response: string): IssuesExtraction {
+  let parseFailure: string | undefined;
+  let from = 0;
+
+  while (from < response.length) {
+    const start = response.indexOf("{", from);
+    if (start === -1) {
+      break;
+    }
+    from = start + 1;
+
+    const end = findBalancedEnd(response, start);
+    if (end === -1) {
+      continue;
+    }
+
+    const candidate = response.slice(start, end + 1);
+    if (!candidate.includes('"issues"')) {
+      // Nothing relevant inside this span, skip past it entirely
+      from = end + 1;
+      continue;
+    }
+
+    try {
+      const object = asJsonObject(JSON.parse(candidate));
+      if (object?.["issues"] !== undefined) {
+        return { found: true, object };
+      }
+      // Parsed but not the payload — keep scanning inside the span
+    } catch (e) {
+      parseFailure ??= e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  if (parseFailure !== undefined) {
+    return { found: false, reason: "json_parse_error", details: parseFailure };
+  }
+  return {
+    found: false,
+    reason: "no_json",
+    details: 'No JSON object with "issues" field found in response',
+  };
 }
