@@ -407,6 +407,80 @@ describe("LoopOrchestrator", () => {
     });
   });
 
+  describe("deferred human-review surfacing", () => {
+    test("records and reports decisions demoted past the auto-fix limit in non-interactive mode", async () => {
+      const fixture = setupLocatableFixture();
+      try {
+        const applyFixMock = mock((issue: Issue, location: CodeLocation, _decision: GateDecision) =>
+          Effect.succeed(createAppliedFix(issue, location)),
+        );
+        const onHumanReviewSkippedMock = mock((_decisions: readonly GateDecision[]) => {});
+        const callbacks = createMockCallbacks({
+          capture: createSnapshotCapture(fixture.snapshotPath, [
+            createLocatableIssue(1),
+            createLocatableIssue(2),
+          ]),
+          applyFix: applyFixMock,
+          onHumanReviewSkipped: onHumanReviewSkippedMock,
+        });
+
+        const options = createLoopOptions({
+          maxIterations: 1,
+          interactive: false,
+          autoFixThreshold: "high",
+          projectRoot: fixture.projectRoot,
+        });
+        const orchestrator = new LoopOrchestrator(options, callbacks, {
+          maxAutoFixesPerIteration: 1,
+        });
+        const result = await runEffect(orchestrator.run());
+
+        expect(applyFixMock).toHaveBeenCalledTimes(1);
+        expect(onHumanReviewSkippedMock).toHaveBeenCalledTimes(1);
+
+        const skipped = onHumanReviewSkippedMock.mock.calls[0]?.[0];
+        expect(skipped).toHaveLength(1);
+        expect(skipped?.[0]?.reasoning).toContain("auto-fix limit reached");
+
+        const deferred = result.iterationHistory[0]?.deferredForReview;
+        expect(deferred).toHaveLength(1);
+        expect(deferred?.[0]?.issue.id).toBe(2);
+      } finally {
+        fixture.cleanup();
+      }
+    });
+
+    test("does not record deferred decisions in interactive mode", async () => {
+      const fixture = setupLocatableFixture();
+      try {
+        const onHumanReviewSkippedMock = mock((_decisions: readonly GateDecision[]) => {});
+        const promptMock = mock(
+          (_issue: Issue, _locations: readonly CodeLocation[], _decision: GateDecision) =>
+            Effect.succeed({ action: "skip" } satisfies HumanResponse),
+        );
+        const callbacks = createMockCallbacks({
+          capture: createSnapshotCapture(fixture.snapshotPath, [createLocatableIssue(1)]),
+          promptHuman: promptMock,
+          onHumanReviewSkipped: onHumanReviewSkippedMock,
+        });
+
+        const options = createLoopOptions({
+          maxIterations: 1,
+          interactive: true,
+          autoFixThreshold: "none",
+          projectRoot: fixture.projectRoot,
+        });
+        const result = await runEffect(new LoopOrchestrator(options, callbacks).run());
+
+        expect(promptMock).toHaveBeenCalledTimes(1);
+        expect(onHumanReviewSkippedMock).not.toHaveBeenCalled();
+        expect(result.iterationHistory[0]?.deferredForReview).toBeUndefined();
+      } finally {
+        fixture.cleanup();
+      }
+    });
+  });
+
   describe("error handling", () => {
     test("returns error when no viewport configured", async () => {
       const callbacks = createMockCallbacks();

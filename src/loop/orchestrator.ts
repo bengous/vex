@@ -92,6 +92,9 @@ export type LoopCallbacks = {
 
   /** Called when iteration completes */
   onIterationComplete?: (state: IterationState) => void;
+
+  /** Called when human-review decisions are skipped because the loop is non-interactive */
+  onHumanReviewSkipped?: (decisions: readonly GateDecision[]) => void;
 };
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -208,6 +211,13 @@ export class LoopOrchestrator {
         const autoFixes = filterByAction(decisions, "auto-fix");
         const humanReviews = filterByAction(decisions, "human-review");
 
+        // Non-interactive loops never process human-review decisions; surface
+        // them instead of dropping them silently.
+        const deferredForReview = this.options.interactive ? [] : humanReviews;
+        if (deferredForReview.length > 0) {
+          this.callbacks.onHumanReviewSkipped?.(deferredForReview);
+        }
+
         // 4. FIX
         const fixesApplied: AppliedFix[] = [];
 
@@ -278,6 +288,7 @@ export class LoopOrchestrator {
               issues,
               fixesApplied,
               verification,
+              deferredForReview,
             );
             iterationHistory.push(iterationState);
             this.callbacks.onIterationComplete?.(iterationState);
@@ -292,6 +303,7 @@ export class LoopOrchestrator {
           issues,
           fixesApplied,
           verification,
+          deferredForReview,
         );
         iterationHistory.push(iterationState);
         this.callbacks.onIterationComplete?.(iterationState);
@@ -328,6 +340,7 @@ export class LoopOrchestrator {
     issuesFound: Issue[],
     fixesApplied: AppliedFix[],
     verification?: IterationState["verification"],
+    deferredForReview: readonly GateDecision[] = [],
   ): IterationState {
     return {
       number,
@@ -336,6 +349,7 @@ export class LoopOrchestrator {
       pipelineState,
       issuesFound,
       fixesApplied,
+      ...(deferredForReview.length > 0 ? { deferredForReview } : {}),
       ...(verification !== undefined ? { verification } : {}),
     };
   }

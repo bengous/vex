@@ -193,6 +193,8 @@ export type IterationState = {
   readonly pipelineState: PipelineState;
   readonly issuesFound: readonly Issue[];
   readonly fixesApplied: readonly AppliedFix[];
+  /** Human-review decisions left unprocessed because the loop is non-interactive */
+  readonly deferredForReview?: readonly GateDecision[];
   readonly verification?: VerificationResult;
 };
 
