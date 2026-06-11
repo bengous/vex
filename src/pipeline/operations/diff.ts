@@ -46,7 +46,8 @@ export const diffOperation: Operation<DiffInput, DiffOutput, DiffConfig> = {
 
       const [baseBuffer, compareBuffer] = yield* Effect.all([
         Effect.tryPromise({
-          try: async () => sharp(input.baseImage.path).raw().toBuffer({ resolveWithObject: true }),
+          try: async () =>
+            sharp(input.baseImage.path).ensureAlpha().raw().toBuffer({ resolveWithObject: true }),
           catch: (e) =>
             new OperationError({
               operation: "diff",
@@ -56,7 +57,10 @@ export const diffOperation: Operation<DiffInput, DiffOutput, DiffConfig> = {
         }),
         Effect.tryPromise({
           try: async () =>
-            sharp(input.compareImage.path).raw().toBuffer({ resolveWithObject: true }),
+            sharp(input.compareImage.path)
+              .ensureAlpha()
+              .raw()
+              .toBuffer({ resolveWithObject: true }),
           catch: (e) =>
             new OperationError({
               operation: "diff",
@@ -69,25 +73,35 @@ export const diffOperation: Operation<DiffInput, DiffOutput, DiffConfig> = {
       const basePixels = baseBuffer.data;
       const comparePixels = compareBuffer.data;
 
-      if (basePixels.length !== comparePixels.length) {
-        ctx.logger.warn("Images have different sizes, using smaller size for comparison");
-      }
+      const dimensionsMatch =
+        baseBuffer.info.width === compareBuffer.info.width &&
+        baseBuffer.info.height === compareBuffer.info.height;
 
-      const pixelCount = Math.min(basePixels.length, comparePixels.length) / 4; // RGBA
-      let diffCount = 0;
+      let pixelDiffPercent: number;
+      if (dimensionsMatch) {
+        // ensureAlpha() normalizes both buffers to 4-channel RGBA
+        const pixelCount = baseBuffer.info.width * baseBuffer.info.height;
+        let diffCount = 0;
 
-      for (let i = 0; i < pixelCount * 4; i += 4) {
-        const rDiff = Math.abs((basePixels[i] ?? 0) - (comparePixels[i] ?? 0));
-        const gDiff = Math.abs((basePixels[i + 1] ?? 0) - (comparePixels[i + 1] ?? 0));
-        const bDiff = Math.abs((basePixels[i + 2] ?? 0) - (comparePixels[i + 2] ?? 0));
+        for (let i = 0; i < pixelCount * 4; i += 4) {
+          const rDiff = Math.abs((basePixels[i] ?? 0) - (comparePixels[i] ?? 0));
+          const gDiff = Math.abs((basePixels[i + 1] ?? 0) - (comparePixels[i + 1] ?? 0));
+          const bDiff = Math.abs((basePixels[i + 2] ?? 0) - (comparePixels[i + 2] ?? 0));
 
-        // If any channel differs significantly, count as different
-        if (rDiff > 10 || gDiff > 10 || bDiff > 10) {
-          diffCount++;
+          // If any channel differs significantly, count as different
+          if (rDiff > 10 || gDiff > 10 || bDiff > 10) {
+            diffCount++;
+          }
         }
-      }
 
-      const pixelDiffPercent = (diffCount / pixelCount) * 100;
+        pixelDiffPercent = (diffCount / pixelCount) * 100;
+      } else {
+        // Pixel-by-pixel comparison is meaningless across dimensions - report fully different
+        ctx.logger.warn(
+          `Images have different dimensions (${baseBuffer.info.width}x${baseBuffer.info.height} vs ${compareBuffer.info.width}x${compareBuffer.info.height}), skipping pixel comparison`,
+        );
+        pixelDiffPercent = 100;
+      }
 
       ctx.logger.info(`Pixel difference: ${pixelDiffPercent.toFixed(2)}%`);
 
@@ -105,6 +119,9 @@ export const diffOperation: Operation<DiffInput, DiffOutput, DiffConfig> = {
       const reportData = {
         baseImage: input.baseImage.path,
         compareImage: input.compareImage.path,
+        baseDimensions: { width: baseBuffer.info.width, height: baseBuffer.info.height },
+        compareDimensions: { width: compareBuffer.info.width, height: compareBuffer.info.height },
+        dimensionsMatch,
         pixelDiffPercent,
         threshold,
         significant: pixelDiffPercent > threshold,

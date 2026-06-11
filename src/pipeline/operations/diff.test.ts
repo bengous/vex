@@ -175,7 +175,7 @@ describe("diffOperation", () => {
   // ═══════════════════════════════════════════════════════════════════════════
 
   describe("size mismatch", () => {
-    test("handles images with different sizes", async () => {
+    test("reports 100% difference and skips pixel comparison for different dimensions", async () => {
       const logger = createCapturingLogger();
       const ctx = createMockContext({ sessionDir: testDir, logger });
       const input = {
@@ -187,13 +187,97 @@ describe("diffOperation", () => {
 
       expect(Exit.isSuccess(exit)).toBe(true);
       if (Exit.isSuccess(exit)) {
-        // Should still produce a result
+        // Byte comparison across dimensions is meaningless - reported as fully different
+        expect(exit.value.data.pixelDiffPercent).toBe(100);
         expect(exit.value.artifacts.report.type).toBe("diff-report");
+
+        const report = (await Bun.file(exit.value.artifacts.report.path).json()) as {
+          dimensionsMatch: boolean;
+          baseDimensions: { width: number; height: number };
+          compareDimensions: { width: number; height: number };
+        };
+        expect(report.dimensionsMatch).toBe(false);
+        expect(report.baseDimensions).toEqual({ width: 100, height: 100 });
+        expect(report.compareDimensions).toEqual({ width: 50, height: 50 });
       }
 
-      // Should log a warning about size mismatch
       const warnMessages = logger.messages.filter((m) => m.level === "warn");
-      expect(warnMessages.some((m) => m.message.includes("different sizes"))).toBe(true);
+      expect(warnMessages.some((m) => m.message.includes("different dimensions"))).toBe(true);
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // Channel Normalization Tests (3-channel RGB inputs)
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  describe("3-channel RGB images", () => {
+    let rgbWhitePath: string;
+    let rgbWhiteCopyPath: string;
+    let rgbHalfBlackPath: string;
+
+    beforeAll(async () => {
+      // Force alpha removal so the PNGs decode to 3 channels, like playwright screenshots
+      rgbWhitePath = join(testDir, "rgb-white.png");
+      await sharp({
+        create: { width: 10, height: 10, channels: 3, background: { r: 255, g: 255, b: 255 } },
+      })
+        .png()
+        .toFile(rgbWhitePath);
+
+      rgbWhiteCopyPath = join(testDir, "rgb-white-copy.png");
+      await sharp(rgbWhitePath).toFile(rgbWhiteCopyPath);
+
+      // Top half white, bottom half black
+      rgbHalfBlackPath = join(testDir, "rgb-half-black.png");
+      await sharp({
+        create: { width: 10, height: 10, channels: 3, background: { r: 255, g: 255, b: 255 } },
+      })
+        .composite([
+          {
+            input: {
+              create: { width: 10, height: 5, channels: 3, background: { r: 0, g: 0, b: 0 } },
+            },
+            top: 5,
+            left: 0,
+          },
+        ])
+        .png()
+        .toFile(rgbHalfBlackPath);
+    });
+
+    test("reports 0% difference for identical 3-channel images", async () => {
+      const baseMeta = await sharp(rgbWhitePath).metadata();
+      expect(baseMeta.channels).toBe(3);
+
+      const ctx = createMockContext({ sessionDir: testDir });
+      const input = {
+        baseImage: createMockImageArtifact({ path: rgbWhitePath, id: "base" }),
+        compareImage: createMockImageArtifact({ path: rgbWhiteCopyPath, id: "compare" }),
+      };
+
+      const exit = await runEffectExit(diffOperation.execute(input, {}, ctx));
+
+      expect(Exit.isSuccess(exit)).toBe(true);
+      if (Exit.isSuccess(exit)) {
+        expect(exit.value.data.pixelDiffPercent).toBe(0);
+      }
+    });
+
+    test("counts exactly the changed pixels in a 3-channel image", async () => {
+      const ctx = createMockContext({ sessionDir: testDir });
+      const input = {
+        baseImage: createMockImageArtifact({ path: rgbWhitePath, id: "base" }),
+        compareImage: createMockImageArtifact({ path: rgbHalfBlackPath, id: "compare" }),
+      };
+
+      const exit = await runEffectExit(diffOperation.execute(input, {}, ctx));
+
+      expect(Exit.isSuccess(exit)).toBe(true);
+      if (Exit.isSuccess(exit)) {
+        // Bottom half (50 of 100 pixels) differs - with the old hardcoded
+        // 4-byte stride over 3-channel data this was misaligned garbage
+        expect(exit.value.data.pixelDiffPercent).toBe(50);
+      }
     });
   });
 
