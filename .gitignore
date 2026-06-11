@@ -11,3 +11,12 @@ vex-output/
 .bun-forge/
 .mise/
 plans/
+
+# codex-cli runtime state (CODEX_HOME colocation writes into the source tree)
+src/providers/codex-cli/.tmp/
+src/providers/codex-cli/cache/
+src/providers/codex-cli/plugins/
+src/providers/codex-cli/installation_id
+src/providers/codex-cli/*.sqlite
+src/providers/codex-cli/*.sqlite-shm
+src/providers/codex-cli/*.sqlite-wal

@@ -8,6 +8,11 @@
 	"quoteProps": "as-needed",
 	"trailingComma": "all",
 	"semi": true,
+	"ignorePatterns": [
+		"src/providers/codex-cli/.tmp/**",
+		"src/providers/codex-cli/cache/**",
+		"src/providers/codex-cli/plugins/**"
+	],
 	"arrowParens": "always",
 	"bracketSameLine": false,
 	"bracketSpacing": true,

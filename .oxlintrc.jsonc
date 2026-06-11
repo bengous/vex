@@ -129,5 +129,12 @@
 		"unicorn/no-useless-iterator-to-array": "warn",
 		"eslint/object-shorthand": "warn"
 	},
-	"ignorePatterns": ["!src/**", "!scripts/**"]
+	"ignorePatterns": [
+		"!src/**",
+		"!scripts/**",
+		// codex-cli runtime state (CODEX_HOME colocation writes into the source tree)
+		"src/providers/codex-cli/.tmp/**",
+		"src/providers/codex-cli/cache/**",
+		"src/providers/codex-cli/plugins/**"
+	]
 }
