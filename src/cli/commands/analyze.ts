@@ -12,6 +12,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { analyzeWithRetry } from "../../core/analysis.js";
 import { encodeJson } from "../../core/json.js";
+import { withProviderExecution } from "../../providers/shared/profile-execution.js";
 import { resolveProviderLayer } from "../../providers/shared/registry.js";
 import { VisionProvider } from "../../providers/shared/service.js";
 import { jsonOption, modelOption, outputOption, providerOption } from "../options.js";
@@ -94,12 +95,16 @@ export const analyzeCommand = Command.make(
       // Optional logger for retry messages (suppress in JSON mode)
       const logger = args.json ? undefined : { warn: (msg: string) => console.log(msg) };
 
-      // Use shared retry logic from core/analysis.ts
-      const { issues, ...result } = yield* analyzeWithRetry({
-        analyze,
-        prompt: DEFAULT_PROMPT,
-        ...(logger !== undefined ? { logger } : {}),
-      });
+      // Use shared retry logic from core/analysis.ts.
+      // withProviderExecution provides an isolated temp CODEX_HOME for codex-cli.
+      const { issues, ...result } = yield* withProviderExecution(
+        { provider: providerName, profile: "minimal" },
+        analyzeWithRetry({
+          analyze,
+          prompt: DEFAULT_PROMPT,
+          ...(logger !== undefined ? { logger } : {}),
+        }),
+      );
 
       // Consolidated output object for file write and JSON output
       const output = {

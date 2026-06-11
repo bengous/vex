@@ -1,5 +1,0 @@
-# Minimal codex config for vex VLM calls
-# Disables MCPs for faster execution (no MCP startup overhead)
-
-[mcp_servers]
-# Empty - no MCP servers

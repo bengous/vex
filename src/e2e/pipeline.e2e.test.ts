@@ -32,6 +32,7 @@ import { ARTIFACT_NAMES, getViewportDirName } from "../core/types.js";
 import { simpleAnalysis } from "../pipeline/presets.js";
 import { runPipeline } from "../pipeline/runtime.js";
 import { getProviderInfo } from "../providers/shared/introspection.js";
+import { withProviderExecution } from "../providers/shared/profile-execution.js";
 import { runEffectExit } from "../testing/effect-helpers.js";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -95,7 +96,14 @@ async function runAndValidate(
     provider.reasoning,
   );
 
-  const exit = await runEffectExit(runPipeline(pipeline, outputDir));
+  // withProviderExecution provides an isolated temp CODEX_HOME (config.toml +
+  // auth.json symlinked from ~/.codex/) for codex-cli runs.
+  const exit = await runEffectExit(
+    withProviderExecution(
+      { provider: provider.name, profile: "minimal" },
+      runPipeline(pipeline, outputDir),
+    ),
+  );
 
   expect(Exit.isSuccess(exit)).toBe(true);
   if (!Exit.isSuccess(exit)) {

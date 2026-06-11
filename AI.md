@@ -222,7 +222,7 @@ Human-in-the-loop controls based on confidence × severity × scope:
 - Read `exitCode` AFTER streams complete (concurrent read hangs in Bun)
 - Don't capture `CommandExecutor` at layer construction - provide `BunContext.layer` where layer is composed
 
-**Codex MCP startup overhead:** User codex configs with MCPs add 30-60s per call. Solved via colocated `config.toml` in `providers/codex-cli/` with CODEX_HOME env var (set by `buildEnv` in CliProviderConfig).
+**Codex MCP startup overhead:** User codex configs with MCPs add 30-60s per call. Solved by running codex with an isolated temp-dir CODEX_HOME per execution: `withProviderExecution` (providers/shared/profile-execution.ts) generates a config.toml from the profile and symlinks auth.json from `~/.codex/`.
 
 **Provider initialization:** Providers self-register via `registerProvider()` at import time. `src/providers/init.ts` centralizes these side-effect imports. CLI entry (`cli/index.ts`) imports init.ts once. The `sideEffects` field in package.json marks this file for bundlers.
 
@@ -281,19 +281,11 @@ bun src/cli/index.ts providers --json
 
 ## E2E Test Setup
 
-The E2E test (`src/e2e/pipeline.e2e.test.ts`) exercises the full pipeline with real VLM providers. It requires codex-cli authentication:
+The E2E test (`src/e2e/pipeline.e2e.test.ts`) exercises the full pipeline with real VLM providers. Codex runs in an isolated temp CODEX_HOME per execution with auth.json symlinked automatically from `~/.codex/` - only `codex login` is required.
 
 ```bash
-# Symlink your codex auth to the provider directory
-ln -sf ~/.codex/auth.json src/providers/codex-cli/auth.json
-
-# Run E2E test
-bun test src/e2e/
+RUN_E2E=1 bun test src/e2e/
 ```
-
-**Why symlink?** The codex-cli provider uses `CODEX_HOME` override to disable MCPs (faster execution). This loses access to `~/.codex/auth.json`, so we symlink it.
-
-**TODO:** Find a cleaner auth strategy that doesn't require manual symlink setup.
 
 ## Testing Patterns
 

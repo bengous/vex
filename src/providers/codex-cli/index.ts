@@ -2,8 +2,9 @@
  * Codex CLI vision provider.
  * Shells out to the OpenAI `codex` command for vision analysis.
  *
- * Uses a colocated config.toml (via CODEX_HOME env var) to disable MCPs
- * and web search for faster execution.
+ * Runs with an isolated temp-dir CODEX_HOME (generated config.toml, auth.json
+ * symlinked from ~/.codex/) provided via the CodexEnv service - see
+ * shared/profile-execution.ts and codex-cli/environment.ts.
  *
  * Available models (from OpenAI docs / local Codex CLI usage):
  *   - gpt-5.4          : Current flagship model for complex reasoning and coding
@@ -25,19 +26,12 @@ import type { CliProviderConfig } from "../shared/cli-factory.js";
 import { CLI_DEFAULT_TIMEOUT_MS, createCliProviderLayer } from "../shared/cli-factory.js";
 import { registerProvider } from "../shared/registry.js";
 
-/** Directory containing this file and the colocated config.toml */
-const __dirname = import.meta.dirname;
-
 const config: CliProviderConfig = {
   name: "codex-cli",
   displayName: "Codex CLI",
   command: "codex",
   timeoutMs: CLI_DEFAULT_TIMEOUT_MS,
   knownModels: ["gpt-5.4", "gpt-5.2", "gpt-5.2-codex", "gpt-5.1-codex-max", "gpt-5.1-codex-mini"],
-
-  buildEnv: () => ({
-    CODEX_HOME: __dirname, // Points to vex/providers/codex-cli/ with config.toml
-  }),
 
   buildArgs: (model, prompt, imagePaths, options) => {
     const args: string[] = ["exec", prompt, ...imagePaths.flatMap((img) => ["--image", img])];
@@ -47,7 +41,7 @@ const config: CliProviderConfig = {
     if (options?.reasoning !== undefined && options.reasoning.length > 0) {
       args.push("-c", `model_reasoning_effort=${options.reasoning}`);
     }
-    // MCP disabling is now handled by config.toml via CODEX_HOME
+    // MCP disabling is handled by the generated config.toml in the temp CODEX_HOME
     return args;
   },
 };

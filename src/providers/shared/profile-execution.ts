@@ -10,7 +10,7 @@ export type ProviderExecutionSpec = {
 };
 
 export function needsProviderExecution(spec: ProviderExecutionSpec): boolean {
-  return spec.provider === "codex-cli" && spec.profile !== "minimal";
+  return spec.provider === "codex-cli";
 }
 
 export function withProviderExecution<A, E, R>(

@@ -97,7 +97,7 @@ describe("loadCodexProfile", () => {
       const result = await Effect.runPromise(loadCodexProfile("minimal"));
 
       expect(result).toEqual(BUILTIN_PROFILES.minimal);
-      expect(result.approval).toBe("on-request");
+      expect(result.approval).toBe("never");
       expect(result.sandbox).toBe("read-only");
     });
 

@@ -11,7 +11,7 @@ describe("generateConfigToml", () => {
     const toml = generateConfigToml(BUILTIN_PROFILES.minimal);
 
     expect(toml).toContain('sandbox_mode = "read-only"');
-    expect(toml).toContain('approval_policy = "on-request"');
+    expect(toml).toContain('approval_policy = "never"');
     expect(toml).toContain('web_search = "disabled"');
     expect(toml).toContain("[mcp_servers]");
     // web_search is at top level, not under [features] - per Codex config docs

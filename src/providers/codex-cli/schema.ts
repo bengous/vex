@@ -66,14 +66,16 @@ export type CodexProfile = S.Schema.Type<typeof CodexProfile>;
 /**
  * Built-in profiles for common use cases.
  *
- * - minimal: Maximum restrictions, interactive approval
+ * - minimal: Maximum restrictions; approval "never" because `codex exec` is
+ *   non-interactive and cannot prompt (per Codex config-reference guidance).
+ *   The read-only sandbox remains the real security boundary.
  * - fast: Auto-approve, workspace writes, no web (for vex VLM calls)
  * - safe: Read-only with approval, cached web search
  */
 export const BUILTIN_PROFILES = {
   minimal: {
     sandbox: "read-only",
-    approval: "on-request",
+    approval: "never",
     webSearch: "disabled",
     mcpServers: {},
   },

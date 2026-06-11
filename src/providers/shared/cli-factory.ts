@@ -45,8 +45,6 @@ export type CliProviderConfig = {
     imagePaths: readonly string[],
     options?: VisionQueryOptions,
   ) => readonly string[];
-  /** Build environment variables to pass to the subprocess */
-  readonly buildEnv?: () => Record<string, string>;
 };
 
 function mapSubprocessError(provider: string, err: SubprocessError): AnalysisFailed {
@@ -64,8 +62,7 @@ function mapSubprocessError(provider: string, err: SubprocessError): AnalysisFai
  * to satisfy the CommandExecutor requirement.
  */
 export function createCliProviderLayer(config: CliProviderConfig): Layer.Layer<VisionProvider> {
-  const { name, displayName, command, timeoutMs, modelAliases, knownModels, buildArgs, buildEnv } =
-    config;
+  const { name, displayName, command, timeoutMs, modelAliases, knownModels, buildArgs } = config;
 
   const providerLayer = Layer.effect(
     VisionProvider,
@@ -87,7 +84,7 @@ export function createCliProviderLayer(config: CliProviderConfig): Layer.Layer<V
             const codexEnvOption = yield* Effect.serviceOption(CodexEnv);
             const env = Option.isSome(codexEnvOption)
               ? { CODEX_HOME: codexEnvOption.value.codexHome }
-              : buildEnv?.();
+              : undefined;
 
             const result = yield* subprocess.exec(command, args, timeout, env);
             return {
@@ -105,10 +102,11 @@ export function createCliProviderLayer(config: CliProviderConfig): Layer.Layer<V
               return false;
             }
 
+            // `--help` needs no CODEX_HOME; CodexEnv is honored when present
             const codexEnvOption = yield* Effect.serviceOption(CodexEnv);
             const env = Option.isSome(codexEnvOption)
               ? { CODEX_HOME: codexEnvOption.value.codexHome }
-              : buildEnv?.();
+              : undefined;
 
             yield* subprocess.exec(command, ["--help"], 5000, env);
             return true;

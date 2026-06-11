@@ -1,14 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { Effect, Option } from "effect";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { runEffect } from "../../testing/effect-helpers.js";
 import { CodexEnv } from "../codex-cli/environment.js";
 import { needsProviderExecution, withProviderExecution } from "./profile-execution.js";
 
 describe("needsProviderExecution", () => {
-  test("only wraps codex-cli with a non-minimal profile", () => {
+  test("wraps codex-cli for every profile, nothing else", () => {
     expect(needsProviderExecution({ provider: "codex-cli", profile: "fast" })).toBe(true);
-    expect(needsProviderExecution({ provider: "codex-cli", profile: "minimal" })).toBe(false);
+    expect(needsProviderExecution({ provider: "codex-cli", profile: "minimal" })).toBe(true);
     expect(needsProviderExecution({ provider: "ollama", profile: "fast" })).toBe(false);
   });
 });
@@ -25,15 +26,23 @@ describe("withProviderExecution", () => {
     expect(result).toBe(true);
   });
 
-  test("is a no-op for the codex minimal profile", async () => {
+  test("provides a scoped CodexEnv for the codex minimal profile", async () => {
     const result = await runEffect(
       withProviderExecution(
         { provider: "codex-cli", profile: "minimal" },
-        Effect.serviceOption(CodexEnv).pipe(Effect.map(Option.isNone)),
+        Effect.gen(function* () {
+          const env = Option.getOrThrow(yield* Effect.serviceOption(CodexEnv));
+          return {
+            codexHome: env.codexHome,
+            configToml: readFileSync(join(env.codexHome, "config.toml"), "utf-8"),
+          };
+        }),
       ),
     );
 
-    expect(result).toBe(true);
+    expect(result.configToml).toContain('approval_policy = "never"');
+    expect(result.configToml).toContain('sandbox_mode = "read-only"');
+    expect(existsSync(result.codexHome)).toBe(false);
   });
 
   test("provides a scoped CodexEnv for codex non-minimal profiles", async () => {

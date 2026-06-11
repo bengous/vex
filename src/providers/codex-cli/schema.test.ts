@@ -51,7 +51,8 @@ describe("BUILTIN_PROFILES", () => {
 
   test("minimal profile has strictest settings", () => {
     expect(BUILTIN_PROFILES.minimal.sandbox).toBe("read-only");
-    expect(BUILTIN_PROFILES.minimal.approval).toBe("on-request");
+    // "never" because `codex exec` is non-interactive and cannot prompt
+    expect(BUILTIN_PROFILES.minimal.approval).toBe("never");
     expect(BUILTIN_PROFILES.minimal.webSearch).toBe("disabled");
   });
 
