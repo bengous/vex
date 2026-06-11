@@ -599,6 +599,75 @@ describe("resolveCommonOptions", () => {
     expect(result.provider).toBe("claude-cli");
   });
 
+  it("drops preset model when CLI overrides provider", async () => {
+    const args: CommonCliArgs = {
+      ...emptyCommonArgs,
+      url: Option.some("https://example.com"),
+      provider: Option.some("ollama"),
+    };
+    const preset = { provider: { name: "codex-cli" as const, model: "gpt-5.4" } };
+
+    const result = await runEffect(resolveCommonOptions(args, preset));
+
+    expect(result.provider).toBe("ollama");
+    expect(result.model).toBeUndefined();
+  });
+
+  it("drops preset reasoning when CLI overrides provider", async () => {
+    const args: CommonCliArgs = {
+      ...emptyCommonArgs,
+      url: Option.some("https://example.com"),
+      provider: Option.some("ollama"),
+    };
+    const preset = {
+      provider: { name: "codex-cli" as const, model: "gpt-5.4", reasoning: "high" as const },
+    };
+
+    const result = await runEffect(resolveCommonOptions(args, preset));
+
+    expect(result.reasoning).toBeUndefined();
+  });
+
+  it("drops preset profile when CLI overrides provider", async () => {
+    const args: CommonCliArgs = {
+      ...emptyCommonArgs,
+      url: Option.some("https://example.com"),
+      provider: Option.some("ollama"),
+    };
+    const preset = { provider: { name: "codex-cli" as const, profile: "full" } };
+
+    const result = await runEffect(resolveCommonOptions(args, preset));
+
+    expect(result.profile).toBe("minimal");
+  });
+
+  it("keeps CLI model when preset provider block is dropped", async () => {
+    const args: CommonCliArgs = {
+      ...emptyCommonArgs,
+      url: Option.some("https://example.com"),
+      provider: Option.some("ollama"),
+      model: Option.some("qwen3-vl:32b"),
+    };
+    const preset = { provider: { name: "codex-cli" as const, model: "gpt-5.4" } };
+
+    const result = await runEffect(resolveCommonOptions(args, preset));
+
+    expect(result.model).toBe("qwen3-vl:32b");
+  });
+
+  it("keeps preset model when CLI provider matches preset provider", async () => {
+    const args: CommonCliArgs = {
+      ...emptyCommonArgs,
+      url: Option.some("https://example.com"),
+      provider: Option.some("codex-cli"),
+    };
+    const preset = { provider: { name: "codex-cli" as const, model: "gpt-5.4" } };
+
+    const result = await runEffect(resolveCommonOptions(args, preset));
+
+    expect(result.model).toBe("gpt-5.4");
+  });
+
   it("defaults provider to ollama", async () => {
     const args: CommonCliArgs = {
       ...emptyCommonArgs,

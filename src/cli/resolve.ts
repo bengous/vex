@@ -496,19 +496,26 @@ Either provide a URL argument or add 'urls' field to the preset.`,
       ? cliArgs.provider.value
       : (presetProviderInfo.provider ?? DEFAULTS.provider);
 
+    // The preset provider block (model/reasoning/profile) is a unit: if the CLI
+    // overrides the provider, the preset's provider-specific fields don't apply.
+    const presetProviderApplies =
+      presetProviderInfo.provider === undefined || presetProviderInfo.provider === provider;
+    const applicablePreset = presetProviderApplies ? presetProviderInfo : {};
+
     // Resolve model: CLI > preset > undefined
-    const model = Option.isSome(cliArgs.model) ? cliArgs.model.value : presetProviderInfo.model;
+    const model = Option.isSome(cliArgs.model) ? cliArgs.model.value : applicablePreset.model;
 
     // Resolve reasoning: CLI > preset > undefined (scan-only, absent for loop)
     const cliReasoning = hasReasoning(cliArgs) ? cliArgs.reasoning : undefined;
     const reasoning =
       cliReasoning !== undefined && Option.isSome(cliReasoning)
         ? cliReasoning.value
-        : presetProviderInfo.reasoning;
+        : applicablePreset.reasoning;
 
     // Resolve profile: CLI > preset.provider.profile > 'minimal'
     let profile = DEFAULTS.profile;
     if (
+      presetProviderApplies &&
       preset?.provider !== undefined &&
       typeof preset.provider === "object" &&
       "profile" in preset.provider
