@@ -172,30 +172,21 @@ export function loadLocateSessionContext(sessionDir: string): LocateSessionConte
       ? stateObj["iterationHistory"]
       : [];
     const latestIteration = asObject(iterations.at(-1));
-    // Legacy loop sessions embedded the full pipeline state per iteration
-    const latestPipelineState = asObject(latestIteration?.["pipelineState"]);
+    if (latestIteration === undefined) {
+      return { issues: [], domSessionDir };
+    }
 
-    if (typeof latestIteration?.["captureDir"] === "string") {
+    if (typeof latestIteration["captureDir"] === "string") {
       domSessionDir = latestIteration["captureDir"];
-    } else if (typeof latestPipelineState?.["sessionDir"] === "string") {
-      domSessionDir = latestPipelineState["sessionDir"];
     }
 
-    const loopIssues = latestIteration?.["issuesFound"];
-    if (Array.isArray(loopIssues) && loopIssues.length > 0) {
-      return { issues: decodeIssuesStrict(loopIssues), domSessionDir };
+    const loopIssues = latestIteration["issuesFound"];
+    if (!Array.isArray(loopIssues)) {
+      throw new TypeError(
+        `Loop iteration has no issuesFound in ${statePath}; unsupported session format — re-run the loop`,
+      );
     }
-
-    const pipelineIssues = latestPipelineState?.["issues"];
-    if (Array.isArray(pipelineIssues) && pipelineIssues.length > 0) {
-      return { issues: decodeIssuesStrict(pipelineIssues), domSessionDir };
-    }
-
-    const latestPipelineArtifacts = getAnalysisArtifacts(latestPipelineState?.["artifacts"]);
-    const latestPipelineAnalysisIssues = loadIssuesFromAnalysisArtifacts(latestPipelineArtifacts);
-    if (latestPipelineAnalysisIssues.length > 0) {
-      return { issues: latestPipelineAnalysisIssues, domSessionDir };
-    }
+    return { issues: decodeIssuesStrict(loopIssues), domSessionDir };
   }
 
   if (Array.isArray(stateObj["issues"]) && stateObj["issues"].length > 0) {

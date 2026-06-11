@@ -42,19 +42,17 @@ function loadIterationIssues(sessionDir: string, iteration: number | "latest"): 
   if (Array.isArray(stateObject["iterationHistory"])) {
     const iterationHistory = stateObject["iterationHistory"];
     const idx = iteration === "latest" ? iterationHistory.length - 1 : iteration;
+    if (iterationHistory[idx] === undefined) {
+      throw new Error(`Iteration ${iteration} not found`);
+    }
     const iterState = asRecord(iterationHistory[idx]);
 
-    if (Array.isArray(iterState["issuesFound"])) {
-      return S.decodeUnknownSync(IssueArray)(iterState["issuesFound"]);
+    if (!Array.isArray(iterState["issuesFound"])) {
+      throw new TypeError(
+        `Iteration ${iteration} has no issuesFound in ${statePath}; unsupported session format — re-run the loop`,
+      );
     }
-
-    // Legacy loop sessions embedded the full pipeline state per iteration
-    const pipelineState = iterState["pipelineState"];
-    if (pipelineState !== undefined) {
-      return decodePipelineState(pipelineState).issues;
-    }
-
-    throw new Error(`Iteration ${iteration} not found`);
+    return S.decodeUnknownSync(IssueArray)(iterState["issuesFound"]);
   }
 
   // Otherwise use the main (scan) state

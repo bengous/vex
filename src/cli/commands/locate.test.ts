@@ -57,17 +57,15 @@ describe("loadLocateSessionContext", () => {
     expect(result.domSessionDir).toBe(sessionDir);
   });
 
-  test("uses latest loop iteration issuesFound and pipeline sessionDir", () => {
+  test("uses latest loop iteration issuesFound and captureDir", () => {
     const sessionDir = makeTempDir();
-    const latestPipelineSessionDir = join(sessionDir, "20260219-iteration");
+    const captureDir = join(sessionDir, "20260219-iteration");
     writeJson(join(sessionDir, "state.json"), {
       type: "vex-loop",
       iterationHistory: [
         {
           issuesFound: [createIssue({ id: 3 })],
-          pipelineState: {
-            sessionDir: latestPipelineSessionDir,
-          },
+          captureDir,
         },
       ],
     });
@@ -76,81 +74,34 @@ describe("loadLocateSessionContext", () => {
 
     expect(result.issues).toHaveLength(1);
     expect(result.issues[0]?.id).toBe(3);
-    expect(result.domSessionDir).toBe(latestPipelineSessionDir);
+    expect(result.domSessionDir).toBe(captureDir);
   });
 
-  test("falls back to latest loop pipelineState issues when issuesFound is missing", () => {
+  test("returns no issues for loop state without iterations", () => {
     const sessionDir = makeTempDir();
-    const latestPipelineSessionDir = join(sessionDir, "20260219-iteration");
     writeJson(join(sessionDir, "state.json"), {
       type: "vex-loop",
-      iterationHistory: [
-        {
-          pipelineState: {
-            sessionDir: latestPipelineSessionDir,
-            issues: [createIssue({ id: 4 })],
-          },
-        },
-      ],
+      iterationHistory: [],
     });
 
     const result = loadLocateSessionContext(sessionDir);
 
-    expect(result.issues).toHaveLength(1);
-    expect(result.issues[0]?.id).toBe(4);
-    expect(result.domSessionDir).toBe(latestPipelineSessionDir);
+    expect(result.issues).toHaveLength(0);
+    expect(result.domSessionDir).toBe(sessionDir);
   });
 
-  test("falls back to latest loop pipeline analysis artifact issues", () => {
+  test("throws for loop iteration without issuesFound", () => {
     const sessionDir = makeTempDir();
-    const latestPipelineSessionDir = join(sessionDir, "20260219-iteration");
-    const analysisPath = join(latestPipelineSessionDir, "analysis.json");
-    writeJson(analysisPath, { issues: [createIssue({ id: 5 })] });
     writeJson(join(sessionDir, "state.json"), {
       type: "vex-loop",
       iterationHistory: [
         {
-          pipelineState: {
-            sessionDir: latestPipelineSessionDir,
-            artifacts: {
-              analysis_1: {
-                _kind: "artifact",
-                type: "analysis",
-                path: analysisPath,
-              },
-            },
-          },
+          captureDir: join(sessionDir, "20260219-iteration"),
         },
       ],
     });
 
-    const result = loadLocateSessionContext(sessionDir);
-
-    expect(result.issues).toHaveLength(1);
-    expect(result.issues[0]?.id).toBe(5);
-    expect(result.domSessionDir).toBe(latestPipelineSessionDir);
-  });
-
-  test("falls back to root issues for loop state when latest iteration has no issues", () => {
-    const sessionDir = makeTempDir();
-    const latestPipelineSessionDir = join(sessionDir, "20260219-iteration");
-    writeJson(join(sessionDir, "state.json"), {
-      type: "vex-loop",
-      iterationHistory: [
-        {
-          pipelineState: {
-            sessionDir: latestPipelineSessionDir,
-          },
-        },
-      ],
-      issues: [createIssue({ id: 6 })],
-    });
-
-    const result = loadLocateSessionContext(sessionDir);
-
-    expect(result.issues).toHaveLength(1);
-    expect(result.issues[0]?.id).toBe(6);
-    expect(result.domSessionDir).toBe(latestPipelineSessionDir);
+    expect(() => loadLocateSessionContext(sessionDir)).toThrow(/issuesFound/);
   });
 });
 
