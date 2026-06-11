@@ -46,4 +46,28 @@ describe("loadDOMSnapshot", () => {
     expect(result.path).toBe(domPath);
     expect(result.snapshot?.url).toBe("https://example.com");
   });
+
+  test("loads snapshot containing off-screen elements with negative coordinates", async () => {
+    // Regression: a single element at negative x (slide-in nav) used to fail
+    // schema validation and discard the entire snapshot.
+    const dir = makeTempDir();
+    const snapshot: DOMSnapshot = {
+      ...createSnapshot("https://example.com"),
+      elements: [
+        {
+          tagName: "nav",
+          classes: ["drawer"],
+          boundingBox: { x: -300, y: 0, width: 300, height: 800 },
+          computedStyles: {},
+          attributes: {},
+        },
+      ],
+    };
+    writeFileSync(join(dir, ARTIFACT_NAMES.dom), JSON.stringify(snapshot), "utf-8");
+
+    const result = await loadDOMSnapshot(dir);
+    expect(result.error).toBeUndefined();
+    expect(result.snapshot?.elements).toHaveLength(1);
+    expect(result.snapshot?.elements[0]?.boundingBox.x).toBe(-300);
+  });
 });

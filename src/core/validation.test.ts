@@ -646,7 +646,7 @@ describe("Edge Cases", () => {
     const issues = [
       createIssue({
         id: 1,
-        region: { x: -1, y: 0, width: 100, height: 50 }, // negative x
+        region: { x: 0, y: 0, width: -100, height: 50 }, // negative width
       }),
     ];
 

@@ -36,6 +36,17 @@ function makeError(detail: string, cause?: unknown): LocatorError {
   return new LocatorError({ strategy: "dom-tracer", detail, cause });
 }
 
+function imageToCssScale(
+  screenshotDimensions: { readonly width: number } | undefined,
+  viewport: DOMSnapshot["viewport"],
+): number {
+  const scale =
+    screenshotDimensions !== undefined && viewport.width > 0
+      ? screenshotDimensions.width / viewport.width
+      : viewport.deviceScaleFactor;
+  return scale > 0 ? scale : 1;
+}
+
 export function createDomTracerStrategy(options: DomTracerStrategyOptions = {}): LocatorStrategy {
   const searcher = options.searcher ?? batchGrepForSelectors;
   const maxElements = Math.max(0, options.maxElements ?? 3);
@@ -62,7 +73,14 @@ export function createDomTracerStrategy(options: DomTracerStrategyOptions = {}):
         }
 
         const viewport = domSnapshot.viewport;
-        const center = regionToCenter(issue.region, viewport.width, viewport.height);
+        // Issue regions are in screenshot (image) pixels; DOM bounding boxes
+        // are CSS pixels. Convert via the actual image size when known, else
+        // deviceScaleFactor (playwright screenshots are device-pixel sized).
+        const scale = imageToCssScale(ctx.screenshotDimensions, viewport);
+        const imageWidth = ctx.screenshotDimensions?.width ?? viewport.width * scale;
+        const imageHeight = ctx.screenshotDimensions?.height ?? viewport.height * scale;
+        const imageCenter = regionToCenter(issue.region, imageWidth, imageHeight);
+        const center = { x: imageCenter.x / scale, y: imageCenter.y / scale };
         const elements = findAllElementsAtPosition(domSnapshot.elements, center.x, center.y);
 
         if (elements.length === 0) {
@@ -119,8 +137,14 @@ export const domTracerStrategy: LocatorStrategy = createDomTracerStrategy();
  * Utility to find element match for debugging/inspection.
  */
 export function findElementMatch(domSnapshot: DOMSnapshot, region: Region): ElementMatch | null {
-  const center = regionToCenter(region, domSnapshot.viewport.width, domSnapshot.viewport.height);
-  const element = findElementAtPosition(domSnapshot.elements, center.x, center.y);
+  const viewport = domSnapshot.viewport;
+  const scale = imageToCssScale(undefined, viewport);
+  const imageCenter = regionToCenter(region, viewport.width * scale, viewport.height * scale);
+  const element = findElementAtPosition(
+    domSnapshot.elements,
+    imageCenter.x / scale,
+    imageCenter.y / scale,
+  );
 
   if (element === null) {
     return null;

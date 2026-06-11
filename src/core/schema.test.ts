@@ -137,16 +137,12 @@ describe("BoundingBox", () => {
     expect(isSuccess(result)).toBe(true);
   });
 
-  test("rejects negative x", () => {
-    const input = { x: -1, y: 0, width: 100, height: 50 };
+  test("accepts negative x/y (off-screen elements in DOM snapshots)", () => {
+    // Slide-in navs and transformed elements report negative document
+    // coordinates; rejecting them used to invalidate the whole snapshot.
+    const input = { x: -300, y: -42.5, width: 100, height: 50 };
     const result = decode(BoundingBox)(input);
-    expect(isFailure(result)).toBe(true);
-  });
-
-  test("rejects negative y", () => {
-    const input = { x: 0, y: -10, width: 100, height: 50 };
-    const result = decode(BoundingBox)(input);
-    expect(isFailure(result)).toBe(true);
+    expect(isSuccess(result)).toBe(true);
   });
 
   test("rejects width=0 (must be positive)", () => {
@@ -319,7 +315,7 @@ describe("Region", () => {
   });
 
   test("rejects invalid BoundingBox", () => {
-    const input = { x: -1, y: 0, width: 100, height: 50 };
+    const input = { x: 0, y: 0, width: -100, height: 50 };
     const result = decode(Region)(input);
     expect(isFailure(result)).toBe(true);
   });

@@ -74,6 +74,13 @@ export type LocatorContext = {
   readonly sourceMaps?: SourceMapIndex;
   readonly manualHints?: HintConfig;
   readonly filePatterns: readonly string[];
+  /**
+   * Dimensions of the analyzed screenshot in image pixels.
+   * Issue regions from the VLM are in image pixels while DOM bounding boxes
+   * are CSS pixels; when provided, the exact image→CSS scale is derived from
+   * this, otherwise viewport.deviceScaleFactor is used as fallback.
+   */
+  readonly screenshotDimensions?: { readonly width: number; readonly height: number };
 };
 
 // ═══════════════════════════════════════════════════════════════════════════

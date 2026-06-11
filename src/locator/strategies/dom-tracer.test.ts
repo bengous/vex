@@ -56,35 +56,41 @@ function createDOMSnapshot(elements: DOMElement[] = []): DOMSnapshot {
 // ═══════════════════════════════════════════════════════════════════════════
 
 describe("regionToCenter", () => {
-  // Grid calculation: GRID_CONFIG.cellSize=200, maxColumns=26, maxRows=99
-  // For 1920x1080: cols = min(26, ceil(1920/200)) = 10, rows = min(99, ceil(1080/200)) = 6
-  // cellWidth = 1920/10 = 192, cellHeight = 1080/6 = 180
+  // Grid refs map back using the SAME fixed-cell math the overlay draws with
+  // (GRID_CONFIG.cellSize=200 from top-left), not an even division of the image.
 
-  test("converts grid ref A1 to top-left area center", () => {
+  test("converts grid ref A1 to top-left cell center", () => {
     const center = regionToCenter("A1", 1920, 1080);
 
-    // A=col 0, 1=row 0
-    // Center of A1 = (cellWidth/2, cellHeight/2) = (96, 90)
-    expect(center.x).toBeCloseTo(96, 0);
-    expect(center.y).toBeCloseTo(90, 0);
+    // A=col 0, 1=row 0 → center of fixed 200px cell = (100, 100)
+    expect(center.x).toBe(100);
+    expect(center.y).toBe(100);
   });
 
   test("converts grid ref B2 to correct position", () => {
     const center = regionToCenter("B2", 1920, 1080);
 
-    // B=col 1, 2=row 1
-    // Center = (192 + 96, 180 + 90) = (288, 270)
-    expect(center.x).toBeCloseTo(288, 0);
-    expect(center.y).toBeCloseTo(270, 0);
+    // B=col 1, 2=row 1 → (200+100, 200+100) = (300, 300)
+    expect(center.x).toBe(300);
+    expect(center.y).toBe(300);
   });
 
   test("converts grid ref J6 to bottom-right area", () => {
     const center = regionToCenter("J6", 1920, 1080);
 
-    // J=col 9 (last), 6=row 5 (last for 6 rows)
-    // Center = (9*192 + 96, 5*180 + 90) = (1824, 990)
-    expect(center.x).toBeCloseTo(1824, 0);
-    expect(center.y).toBeCloseTo(990, 0);
+    // J=col 9, 6=row 5 → (9*200+100, 5*200+100) = (1900, 1100)
+    expect(center.x).toBe(1900);
+    expect(center.y).toBe(1100);
+  });
+
+  test("deep grid ref on full-page screenshot uses fixed cells", () => {
+    // 1920x6000 full-page capture: B14 must land at y=2700 (13*200+100),
+    // matching where the overlay drew row 14 — regression for the
+    // even-division math that collapsed rows to the viewport height.
+    const center = regionToCenter("B14", 1920, 6000);
+
+    expect(center.x).toBe(300);
+    expect(center.y).toBe(2700);
   });
 
   test("converts bounding box to center", () => {
@@ -97,8 +103,8 @@ describe("regionToCenter", () => {
 
   test("handles lowercase grid refs", () => {
     const center = regionToCenter("a1", 1920, 1080);
-    expect(center.x).toBeCloseTo(96, 0);
-    expect(center.y).toBeCloseTo(90, 0);
+    expect(center.x).toBe(100);
+    expect(center.y).toBe(100);
   });
 
   test("invalid grid ref returns image center", () => {
@@ -679,6 +685,150 @@ describe("createDomTracerStrategy", () => {
 // ═══════════════════════════════════════════════════════════════════════════
 // batchGrepForSelectors Tests
 // ═══════════════════════════════════════════════════════════════════════════
+
+describe("coordinate space conversion (image px → CSS px)", () => {
+  function createMobileSnapshot(elements: DOMElement[]): DOMSnapshot {
+    return {
+      url: "https://example.com",
+      timestamp: new Date().toISOString(),
+      // iphone-15-pro-like: CSS viewport 393x852, screenshot is 3x device pixels
+      viewport: { width: 393, height: 852, deviceScaleFactor: 3, isMobile: true },
+      html: "<html></html>",
+      elements,
+    };
+  }
+
+  function createRecordingSearcher(calls: string[][]): DomTracerSearcher {
+    return async (selectors) => {
+      calls.push([...selectors]);
+      const selector = selectors[0] ?? "";
+      return new Map([
+        [selector, [{ file: "/project/found.css", line: 1, content: "", selector }]],
+      ]);
+    };
+  }
+
+  test("scales VLM image-pixel regions by deviceScaleFactor to hit CSS-pixel boxes", async () => {
+    const calls: string[][] = [];
+    const strategy = createDomTracerStrategy({ searcher: createRecordingSearcher(calls) });
+
+    // Target sits at CSS (250..350); the VLM reports the region in image
+    // pixels (900,900 → CSS 300,300). The decoy at CSS (850..950) is what the
+    // unscaled coordinates would have hit.
+    const target = createElement({
+      tagName: "nav",
+      id: "target",
+      boundingBox: { x: 250, y: 250, width: 100, height: 100 },
+    });
+    const issue = createIssue({ region: { x: 870, y: 870, width: 60, height: 60 } });
+    const ctx: LocatorContext = {
+      projectRoot: "/project",
+      domSnapshot: createMobileSnapshot([target]),
+      filePatterns: ["*.css"],
+    };
+
+    const result = await Effect.runPromise(strategy.locate(issue, ctx));
+
+    expect(result.length).toBeGreaterThan(0);
+    expect(calls[0]).toContain("#target");
+  });
+
+  test("unscaled mobile coordinates would miss every CSS-pixel box", async () => {
+    const calls: string[][] = [];
+    const strategy = createDomTracerStrategy({ searcher: createRecordingSearcher(calls) });
+
+    // Image x=900 lies beyond the 393px CSS viewport: without scaling no
+    // element can match. With scaling it must NOT match this far-left decoy.
+    const decoy = createElement({
+      tagName: "div",
+      id: "decoy",
+      boundingBox: { x: 0, y: 0, width: 100, height: 100 },
+    });
+    const issue = createIssue({ region: { x: 870, y: 870, width: 60, height: 60 } });
+    const ctx: LocatorContext = {
+      projectRoot: "/project",
+      domSnapshot: createMobileSnapshot([decoy]),
+      filePatterns: ["*.css"],
+    };
+
+    const result = await Effect.runPromise(strategy.locate(issue, ctx));
+
+    expect(result).toEqual([]);
+  });
+
+  test("screenshotDimensions overrides deviceScaleFactor for the scale", async () => {
+    const calls: string[][] = [];
+    const strategy = createDomTracerStrategy({ searcher: createRecordingSearcher(calls) });
+
+    // dsf=1 but the actual screenshot is 2x the CSS viewport width:
+    // image (1820,220) → CSS (910,110).
+    const target = createElement({
+      tagName: "aside",
+      id: "sidebar",
+      boundingBox: { x: 880, y: 80, width: 100, height: 100 },
+    });
+    const issue = createIssue({ region: { x: 1800, y: 200, width: 40, height: 40 } });
+    const ctx: LocatorContext = {
+      projectRoot: "/project",
+      domSnapshot: createDOMSnapshot([target]),
+      filePatterns: ["*.css"],
+      screenshotDimensions: { width: 3840, height: 2160 },
+    };
+
+    const result = await Effect.runPromise(strategy.locate(issue, ctx));
+
+    expect(result.length).toBeGreaterThan(0);
+    expect(calls[0]).toContain("#sidebar");
+  });
+
+  test("grid ref on full-page mobile capture maps through fixed cells and scale", async () => {
+    const calls: string[][] = [];
+    const strategy = createDomTracerStrategy({ searcher: createRecordingSearcher(calls) });
+
+    // B3 → image center (300, 500) per fixed 200px cells → CSS (100, 166.67)
+    // at dsf=3.
+    const target = createElement({
+      tagName: "section",
+      id: "below-fold",
+      boundingBox: { x: 50, y: 130, width: 150, height: 80 },
+    });
+    const issue = createIssue({ region: "B3" });
+    const ctx: LocatorContext = {
+      projectRoot: "/project",
+      domSnapshot: createMobileSnapshot([target]),
+      filePatterns: ["*.css"],
+    };
+
+    const result = await Effect.runPromise(strategy.locate(issue, ctx));
+
+    expect(result.length).toBeGreaterThan(0);
+    expect(calls[0]).toContain("#below-fold");
+  });
+
+  test("matches elements positioned at negative document coordinates", async () => {
+    const calls: string[][] = [];
+    const strategy = createDomTracerStrategy({ searcher: createRecordingSearcher(calls) });
+
+    // Slide-in nav partially off-screen left (x=-150..50); issue at image
+    // (0..90) → CSS center (15, 15) lands inside it.
+    const offscreenNav = createElement({
+      tagName: "nav",
+      id: "drawer",
+      boundingBox: { x: -150, y: -10, width: 200, height: 100 },
+    });
+    const issue = createIssue({ region: { x: 0, y: 0, width: 90, height: 90 } });
+    const ctx: LocatorContext = {
+      projectRoot: "/project",
+      domSnapshot: createMobileSnapshot([offscreenNav]),
+      filePatterns: ["*.css"],
+    };
+
+    const result = await Effect.runPromise(strategy.locate(issue, ctx));
+
+    expect(result.length).toBeGreaterThan(0);
+    expect(calls[0]).toContain("#drawer");
+  });
+});
 
 describe("batchGrepForSelectors", () => {
   let testDir: string;

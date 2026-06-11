@@ -1,37 +1,26 @@
 import type { BoundingBox, DOMElement, GridRef, Region } from "../../../core/types.js";
-import { GRID_CONFIG } from "../../../core/types.js";
+import { cellCenter, isValidCellRef } from "../../../core/overlays.js";
 
 function isGridRef(region: Region): region is GridRef {
   return typeof region === "string";
 }
 
+/**
+ * Grid overlays draw fixed-size cells (GRID_CONFIG.cellSize) from the top-left
+ * of the image — mirror that math exactly so a grid ref maps back to the same
+ * pixels the VLM saw. Falls back to the image center for invalid refs.
+ */
 function gridRefToCenter(
   gridRef: GridRef,
   imageWidth: number,
   imageHeight: number,
 ): { x: number; y: number } {
-  const match = gridRef.match(/^([A-Z])(\d{1,2})$/i);
-  if (
-    match?.[1] === undefined ||
-    match[1].length === 0 ||
-    match[2] === undefined ||
-    match[2].length === 0
-  ) {
+  const normalized = gridRef.toUpperCase();
+  if (!isValidCellRef(normalized)) {
     return { x: imageWidth / 2, y: imageHeight / 2 };
   }
 
-  const col = match[1].toUpperCase().charCodeAt(0) - 65;
-  const row = Number.parseInt(match[2], 10) - 1;
-
-  const cellWidth =
-    imageWidth / Math.min(GRID_CONFIG.maxColumns, Math.ceil(imageWidth / GRID_CONFIG.cellSize));
-  const cellHeight =
-    imageHeight / Math.min(GRID_CONFIG.maxRows, Math.ceil(imageHeight / GRID_CONFIG.cellSize));
-
-  return {
-    x: col * cellWidth + cellWidth / 2,
-    y: row * cellHeight + cellHeight / 2,
-  };
+  return cellCenter(normalized);
 }
 
 export function regionToCenter(

@@ -99,6 +99,7 @@ describe("buildScanPipeline", () => {
       "analyze",
       "annotate",
       "render",
+      "review",
     ]);
     expect(pipeline.nodes.find((node) => node.id === "analyze")?.config).toEqual({
       provider: "ollama",

@@ -6,7 +6,6 @@
  */
 
 import type {
-  BoundingBox,
   DOMElement,
   DOMSnapshot,
   FoldConfig,
@@ -624,14 +623,14 @@ async function captureDOMSnapshot(
   );
 
   const html = await page.content();
-  const domElements: DOMElement[] = elements.map((el) => ({
-    tagName: el.tagName,
-    ...(el.id !== undefined ? { id: el.id } : {}),
-    classes: el.classes,
-    boundingBox: el.boundingBox as BoundingBox,
-    computedStyles: el.computedStyles,
-    attributes: el.attributes,
-  }));
+  const domElements: DOMElement[] = elements.map((el) =>
+    Object.assign({ tagName: el.tagName }, el.id !== undefined ? { id: el.id } : {}, {
+      classes: el.classes,
+      boundingBox: el.boundingBox,
+      computedStyles: el.computedStyles,
+      attributes: el.attributes,
+    }),
+  );
 
   return {
     url,

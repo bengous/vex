@@ -20,8 +20,10 @@ export type Severity = typeof Severity.Type;
 
 export const BoundingBox = S.mutable(
   S.Struct({
-    x: S.Number.pipe(S.nonNegative()),
-    y: S.Number.pipe(S.nonNegative()),
+    // x/y may be negative: elements positioned off-screen (transforms, slide-in
+    // navs) produce negative document coordinates in DOM snapshots.
+    x: S.Number,
+    y: S.Number,
     width: S.Number.pipe(S.positive()),
     height: S.Number.pipe(S.positive()),
   }),
