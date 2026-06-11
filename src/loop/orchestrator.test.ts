@@ -10,6 +10,9 @@ import type { LoopCallbacks, LoopCaptureResult } from "./orchestrator.js";
 import type { AppliedFix, GateDecision, HumanResponse } from "./types.js";
 import { describe, expect, mock, test } from "bun:test";
 import { Effect } from "effect";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { runEffect, runEffectExit } from "../testing/effect-helpers.js";
 import {
   createCodeLocation,
@@ -39,6 +42,74 @@ function createMockCallbacks(overrides: Partial<LoopCallbacks> = {}): LoopCallba
     promptHuman: mock(() => Effect.succeed({ action: "skip" } as HumanResponse)),
     ...overrides,
   };
+}
+
+/**
+ * Build a temp project + persisted DOM snapshot so the real locator pipeline
+ * resolves issues to a high-confidence single-file location (id selector
+ * "#hero-banner" found in exactly one .liquid file).
+ */
+function setupLocatableFixture(): {
+  projectRoot: string;
+  snapshotPath: string;
+  cleanup: () => void;
+} {
+  const dir = mkdtempSync(join(tmpdir(), "orchestrator-test-"));
+  const projectRoot = join(dir, "project");
+  mkdirSync(projectRoot);
+  writeFileSync(
+    join(projectRoot, "hero.liquid"),
+    '<div id="hero-banner" class="hero">Hero</div>\n',
+  );
+
+  const snapshot = {
+    url: "https://example.com",
+    timestamp: new Date().toISOString(),
+    viewport: { width: 1920, height: 1080, deviceScaleFactor: 1, isMobile: false },
+    html: "<html></html>",
+    elements: [
+      {
+        tagName: "div",
+        id: "hero-banner",
+        classes: ["hero"],
+        boundingBox: { x: 0, y: 0, width: 200, height: 200 },
+        computedStyles: {},
+        attributes: {},
+      },
+    ],
+  };
+  const snapshotPath = join(dir, "dom.json");
+  writeFileSync(snapshotPath, JSON.stringify(snapshot));
+
+  return {
+    projectRoot,
+    snapshotPath,
+    cleanup: () => rmSync(dir, { recursive: true, force: true }),
+  };
+}
+
+function createLocatableIssue(id: number): Issue {
+  return createIssue({ id, region: { x: 0, y: 0, width: 200, height: 200 } });
+}
+
+function createSnapshotCapture(snapshotPath: string, issues: Issue[]): LoopCallbacks["capture"] {
+  return () =>
+    Effect.succeed({
+      state: createPipelineState({
+        artifacts: {
+          dom: {
+            _kind: "artifact",
+            id: "dom",
+            type: "dom-snapshot",
+            path: snapshotPath,
+            createdAt: new Date().toISOString(),
+            createdBy: "capture",
+            metadata: {},
+          },
+        },
+      }),
+      issues,
+    });
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -250,6 +321,89 @@ describe("LoopOrchestrator", () => {
       expect(result.status).toBe("completed-resolved");
       expect(result.iterations).toBe(3);
       expect(onIterationCompleteMock).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  describe("autoFixThreshold gate wiring", () => {
+    test("applies auto-fixes for high-confidence single-file issues with default threshold", async () => {
+      const fixture = setupLocatableFixture();
+      try {
+        const applyFixMock = mock((issue: Issue, location: CodeLocation, _decision: GateDecision) =>
+          Effect.succeed(createAppliedFix(issue, location)),
+        );
+        const callbacks = createMockCallbacks({
+          capture: createSnapshotCapture(fixture.snapshotPath, [createLocatableIssue(1)]),
+          applyFix: applyFixMock,
+        });
+
+        const options = createLoopOptions({
+          maxIterations: 1,
+          interactive: false,
+          autoFixThreshold: "high",
+          projectRoot: fixture.projectRoot,
+        });
+        const result = await runEffect(new LoopOrchestrator(options, callbacks).run());
+
+        expect(result.totalFixesApplied).toBe(1);
+        expect(applyFixMock).toHaveBeenCalledTimes(1);
+      } finally {
+        fixture.cleanup();
+      }
+    });
+
+    test("autoFixThreshold 'none' prevents auto-fixes without an explicit gateConfig", async () => {
+      const fixture = setupLocatableFixture();
+      try {
+        const applyFixMock = mock((issue: Issue, location: CodeLocation, _decision: GateDecision) =>
+          Effect.succeed(createAppliedFix(issue, location)),
+        );
+        const callbacks = createMockCallbacks({
+          capture: createSnapshotCapture(fixture.snapshotPath, [createLocatableIssue(1)]),
+          applyFix: applyFixMock,
+        });
+
+        const options = createLoopOptions({
+          maxIterations: 1,
+          interactive: false,
+          autoFixThreshold: "none",
+          projectRoot: fixture.projectRoot,
+        });
+        const result = await runEffect(new LoopOrchestrator(options, callbacks).run());
+
+        expect(result.totalFixesApplied).toBe(0);
+        expect(applyFixMock).not.toHaveBeenCalled();
+      } finally {
+        fixture.cleanup();
+      }
+    });
+
+    test("explicit gateConfig overrides autoFixThreshold", async () => {
+      const fixture = setupLocatableFixture();
+      try {
+        const applyFixMock = mock((issue: Issue, location: CodeLocation, _decision: GateDecision) =>
+          Effect.succeed(createAppliedFix(issue, location)),
+        );
+        const callbacks = createMockCallbacks({
+          capture: createSnapshotCapture(fixture.snapshotPath, [createLocatableIssue(1)]),
+          applyFix: applyFixMock,
+        });
+
+        const options = createLoopOptions({
+          maxIterations: 1,
+          interactive: false,
+          autoFixThreshold: "none",
+          projectRoot: fixture.projectRoot,
+        });
+        const orchestrator = new LoopOrchestrator(options, callbacks, {
+          autoFixConfidence: "high",
+        });
+        const result = await runEffect(orchestrator.run());
+
+        expect(result.totalFixesApplied).toBe(1);
+        expect(applyFixMock).toHaveBeenCalledTimes(1);
+      } finally {
+        fixture.cleanup();
+      }
     });
   });
 

@@ -29,9 +29,9 @@ import { Effect } from "effect";
 import { loadDOMSnapshotFromPath } from "../core/dom-snapshot-loader.js";
 import { createResolverWithStrategies } from "../locator/resolver.js";
 import { DEFAULT_FILE_PATTERNS, domTracerStrategy } from "../locator/strategies/dom-tracer.js";
-import { evaluateGates, filterByAction } from "./gates.js";
+import { evaluateGates, filterByAction, resolveGateConfig } from "./gates.js";
 // Metrics can be calculated from iterationHistory using calculateLoopMetrics if needed
-import { DEFAULT_GATE_CONFIG, DEFAULT_LOOP_OPTIONS, LoopError } from "./types.js";
+import { DEFAULT_LOOP_OPTIONS, LoopError } from "./types.js";
 import { verifyChanges } from "./verify.js";
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -118,7 +118,7 @@ export class LoopOrchestrator {
       ...(options.sessionDir !== undefined ? { sessionDir: options.sessionDir } : {}),
       dryRun: options.dryRun ?? DEFAULT_LOOP_OPTIONS.dryRun ?? false,
     };
-    this.gateConfig = { ...DEFAULT_GATE_CONFIG, ...gateConfig };
+    this.gateConfig = resolveGateConfig(this.options.autoFixThreshold, gateConfig);
     this.callbacks = callbacks;
   }
 

@@ -10,7 +10,6 @@ import type { CodeLocation, Issue, ViewportConfig } from "../../core/types.js";
 import type { LoopCallbacks, LoopCaptureResult } from "../../loop/orchestrator.js";
 import type {
   AppliedFix,
-  GateConfig,
   GateDecision,
   HumanResponse,
   LoopOptions,
@@ -119,14 +118,6 @@ function createIterationLogger(): NonNullable<LoopCallbacks["onIterationComplete
       console.log(`  Introduced: ${state.verification.introduced.length}`);
       console.log(`  Unchanged: ${state.verification.unchanged.length}`);
     }
-  };
-}
-
-export function createGateConfigFromLoopOptions(
-  options: LoopOptions,
-): Pick<GateConfig, "autoFixConfidence"> {
-  return {
-    autoFixConfidence: options.autoFixThreshold,
   };
 }
 
@@ -318,11 +309,8 @@ Valid devices: ${validDevices}`,
         onIterationComplete: createIterationLogger(),
       };
 
-      const orchestrator = new LoopOrchestrator(
-        loopOptions,
-        callbacks,
-        createGateConfigFromLoopOptions(loopOptions),
-      );
+      // Gate config derives from loopOptions.autoFixThreshold inside the orchestrator
+      const orchestrator = new LoopOrchestrator(loopOptions, callbacks);
 
       const runOrchestrator = orchestrator.run().pipe(
         Effect.catchAll((err) => {

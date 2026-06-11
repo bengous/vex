@@ -9,7 +9,43 @@ import type { CodeLocation, Issue } from "../core/types.js";
 import type { GateAction, GateConfig, GateDecision } from "./types.js";
 import { describe, expect, test } from "bun:test";
 import { createCodeLocation, createIssue } from "../testing/factories.js";
-import { evaluateGate, evaluateGates, filterByAction, summarizeDecisions } from "./gates.js";
+import {
+  evaluateGate,
+  evaluateGates,
+  filterByAction,
+  resolveGateConfig,
+  summarizeDecisions,
+} from "./gates.js";
+import { DEFAULT_GATE_CONFIG } from "./types.js";
+
+// ═══════════════════════════════════════════════════════════════════════════
+// resolveGateConfig Tests
+// ═══════════════════════════════════════════════════════════════════════════
+
+describe("resolveGateConfig", () => {
+  test.each(["high", "medium", "none"] as const)(
+    "maps autoFixThreshold=%s to gate autoFixConfidence",
+    (threshold) => {
+      expect(resolveGateConfig(threshold)).toEqual({
+        ...DEFAULT_GATE_CONFIG,
+        autoFixConfidence: threshold,
+      });
+    },
+  );
+
+  test("explicit override wins over autoFixThreshold", () => {
+    const config = resolveGateConfig("none", { autoFixConfidence: "high" });
+
+    expect(config.autoFixConfidence).toBe("high");
+  });
+
+  test("non-confidence overrides compose with autoFixThreshold", () => {
+    const config = resolveGateConfig("medium", { maxAutoFixesPerIteration: 1 });
+
+    expect(config.autoFixConfidence).toBe("medium");
+    expect(config.maxAutoFixesPerIteration).toBe(1);
+  });
+});
 
 // ═══════════════════════════════════════════════════════════════════════════
 // evaluateGate Tests

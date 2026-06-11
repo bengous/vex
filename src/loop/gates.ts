@@ -90,6 +90,17 @@ function buildReasoning(
 }
 
 /**
+ * Resolve the effective gate configuration for a loop run.
+ * Precedence: explicit override > loop autoFixThreshold > defaults.
+ */
+export function resolveGateConfig(
+  autoFixThreshold: AutoFixThreshold,
+  override: Partial<GateConfig> = {},
+): GateConfig {
+  return { ...DEFAULT_GATE_CONFIG, autoFixConfidence: autoFixThreshold, ...override };
+}
+
+/**
  * Evaluate gate decision for an issue with its code locations.
  */
 export function evaluateGate(
