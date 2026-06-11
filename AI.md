@@ -74,16 +74,21 @@ src/
 │   ├── capture.ts  # Playwright screenshot + DOM capture
 │   ├── devices.ts  # Device presets and viewport definitions
 │   ├── dom-snapshot-loader.ts # Load persisted DOM snapshots safely
+│   ├── fold-occlusion.ts # Sticky-aware fold occlusion detection
+│   ├── json.ts     # Schema-backed JSON encode/decode (balanced extraction)
 │   ├── overlays.ts # Grid overlay, fold lines, annotation rendering
+│   ├── review-artifact.ts # Review-ready issue data from analysis results
+│   ├── safari-frame.ts # Safari iOS chrome frame for mobile captures
 │   └── validation.ts # Shared runtime validation helpers
 │
 ├── pipeline/       # Layer 1: Composable operations
-│   ├── operations/ # 7 atomic ops (capture, overlay-*, analyze, annotate, render, diff)
+│   ├── operations/ # 9 atomic ops (capture, overlay-*, analyze, annotate, render, diff, review)
 │   ├── preflight.ts # Session and environment checks before execution
 │   ├── runtime.ts  # DAG executor with topological ordering
+│   ├── schema.ts   # Decoders for persisted pipeline state (disk boundary)
 │   ├── state.ts    # Session persistence, artifact storage
 │   ├── types.ts    # Pipeline contracts and tagged errors
-│   └── presets.ts  # simpleAnalysis, fullAnnotation, responsiveComparison
+│   └── presets.ts  # simpleAnalysis, fullAnnotation, responsiveComparison, captureOnly
 │
 ├── locator/        # Layer 2: Code location
 │   ├── strategies/ # DOM tracer (element→selector→grep)
@@ -98,15 +103,18 @@ src/
 │   └── types.ts    # Loop contracts and callback interfaces
 │
 ├── providers/      # VLM backends (directory-per-provider)
-│   ├── codex-cli/  # index.ts + config.toml (colocated via CODEX_HOME)
+│   ├── codex-cli/  # environment.ts (temp CODEX_HOME), schema.ts (profiles), toml.ts
 │   ├── claude-cli/, gemini-cli/, ollama/
-│   ├── shared/     # cli-factory, subprocess, service, registry, introspection
+│   ├── shared/     # cli-factory, subprocess, service, registry, introspection, profile-execution, errors
 │   └── init.ts     # Side-effect imports that register providers
 │
 ├── cli/            # @effect/cli based interface
 │   ├── commands/   # scan, analyze, locate, loop, verify, providers
+│   ├── audit/      # Scan audit orchestration (plan, manifest, ports, adapters)
+│   ├── audit-runner.ts # Wires audit orchestrator to pipeline runner + reporters
 │   ├── options.ts  # Shared CLI options with schema validation
 │   ├── scan-layout.ts # Shared terminal layout for scan output
+│   ├── scan-pipeline.ts # Build pipeline definition from resolved scan options
 │   ├── resolve.ts  # Merge CLI args + preset + defaults
 │   └── index.ts    # Entry point (run with bun)
 │
@@ -205,6 +213,8 @@ Human-in-the-loop controls based on confidence × severity × scope:
 | Low        | Any      | Any         | human-review |
 | Any        | Any      | Multi-file  | human-review |
 
+Table shows defaults. The matrix is configurable via `GateConfig` (`loop/types.ts`): the loop preset/CLI `--auto-fix` option (`high|medium|none`) sets `autoFixConfidence`; `humanReviewSeverity`, `allowMultiFileAutoFix`, and `maxAutoFixesPerIteration` cover the rest. Precedence: explicit override > loop `autoFix` > defaults (`gates.ts`).
+
 ## Dependencies
 
 - `effect` - Typed error handling, Effect Schema validation
@@ -257,8 +267,8 @@ When modifying integration with external CLIs (codex, claude, etc.):
 ```bash
 bunx tsc --noEmit                    # Type check
 bun run autofix                      # Lint + format
-bun test                             # Run all tests
-bun test src/                        # Run vex tests only
+bun test                             # All tests (e2e suites skip unless RUN_E2E=1)
+bun run test                         # Unit tests only (e2e files excluded)
 bun test --watch                     # Watch mode
 
 # Debug subprocess issues - logs are in providers/shared/subprocess.ts
@@ -281,7 +291,7 @@ bun src/cli/index.ts providers --json
 
 ## E2E Test Setup
 
-The E2E test (`src/e2e/pipeline.e2e.test.ts`) exercises the full pipeline with real VLM providers. Codex runs in an isolated temp CODEX_HOME per execution with auth.json symlinked automatically from `~/.codex/` - only `codex login` is required.
+E2E tests against real VLM providers (`src/e2e/pipeline.e2e.test.ts`, `src/e2e/cli-gemini-smoke.e2e.test.ts`) skip unless `RUN_E2E=1` is set; the `bun run test` script also excludes e2e files. Codex runs in an isolated temp CODEX_HOME per execution with auth.json symlinked automatically from `~/.codex/` - only `codex login` is required.
 
 ```bash
 RUN_E2E=1 bun test src/e2e/
